@@ -28,11 +28,6 @@ patients = pd.read_csv("data/mimic-iv/3.0/hosp/patients.csv", low_memory=False)
 # Read the discharge.csv file into a string
 txt = open('data/mimic-iv-note/2.2/note/discharge.csv').read()
 
-# Replace all occurrences of '|' with ',<vl>' (custom delimiter), ',""""\n' with ',<br>' (indicating a line break marker), 'Followup Instructions:\n___\n""""' with new markers '</br>|' for parsing
-# txt = txt.replace('|', ',<vl>')
-# txt = txt.replace(',""""\n', ',<br>')
-# txt = txt.replace('Followup Instructions:\n___\n""""','Followup Instructions:\n___\n</br>|')
-
 txt = txt.replace('|', ',<vl>')  
 txt = txt.replace('," \n', ',<note> \n')
 txt = txt.replace('Followup Instructions:\n___\n"', 'Followup Instructions:\n___\n</note>|')
