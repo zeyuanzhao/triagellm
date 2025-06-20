@@ -7,29 +7,38 @@ from io import StringIO
 from tqdm import tqdm
 import re
 
+# DEBUG: WRITE TO FILE
+def write_file(content, filename="debug.txt"):
+    with open(filename, "w") as file:
+        file.write(content)
+
 ## Import datasets from MIMIC-IV, MIMIC-IV-ED, MIMIC-IV-Note
 ## Load from MIMIC-IV-ED
-triage = pd.read_csv("/mimic-iv-ed-2.2/ed/triage.csv", on_bad_lines='skip', low_memory=False)
-vitalsigns = pd.read_csv("/mimic-iv-ed-2.2/ed/vitalsign.csv", on_bad_lines='skip', low_memory=False)
-ed_stays = pd.read_csv("/mimic-iv-ed-2.2/ed/edstays.csv")
-diagnostics = pd.read_csv('/mimic-iv-ed-2.2/ed/diagnosis.csv',on_bad_lines='skip')
+triage = pd.read_csv("data/mimic-iv-ed/2.2/ed/triage.csv", on_bad_lines='skip', low_memory=False)
+vitalsigns = pd.read_csv("data/mimic-iv-ed/2.2/ed/vitalsign.csv", on_bad_lines='skip', low_memory=False)
+ed_stays = pd.read_csv("data/mimic-iv-ed/2.2/ed/edstays.csv")
+diagnostics = pd.read_csv('data/mimic-iv-ed/2.2/ed/diagnosis.csv',on_bad_lines='skip')
 
 
 ## Load from MIMIC-IV
-patients = pd.read_csv("/mimic-iv/mimic-iv-3.0/hosp/patients.csv.gz", compression='gzip', low_memory=False)
+patients = pd.read_csv("data/mimic-iv/3.0/hosp/patients.csv", low_memory=False)
 
 
 ## Load Discharge from MIMIC-IV-Note
 # Read the discharge.csv file into a string
-txt = open('/mimic-iv-note/discharge.csv').read()
+txt = open('data/mimic-iv-note/2.2/note/discharge.csv').read()
 
 # Replace all occurrences of '|' with ',<vl>' (custom delimiter), ',""""\n' with ',<br>' (indicating a line break marker), 'Followup Instructions:\n___\n""""' with new markers '</br>|' for parsing
-txt = txt.replace('|', ',<vl>')
-txt = txt.replace(',""""\n', ',<br>')
-txt = txt.replace('Followup Instructions:\n___\n""""','Followup Instructions:\n___\n</br>|')
+# txt = txt.replace('|', ',<vl>')
+# txt = txt.replace(',""""\n', ',<br>')
+# txt = txt.replace('Followup Instructions:\n___\n""""','Followup Instructions:\n___\n</br>|')
+
+txt = txt.replace('|', ',<vl>')  
+txt = txt.replace('," \n', ',<note> \n')
+txt = txt.replace('Followup Instructions:\n___\n"', 'Followup Instructions:\n___\n</note>|')
 
 # find text between <br> and </br> and replace any ',' with '<comma>'
-txt = re.sub(r'<br>([^<]*)</br>', lambda x: x.group(0).replace(',', '<comma>'), txt)
+txt = re.sub(r'<note>([^<]*)</note>', lambda x: x.group(0).replace(',', '<comma>'), txt)
 
 # Remove all occurrences of double quotes '"' from the text
 txt = txt.replace('"', '')
