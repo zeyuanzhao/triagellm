@@ -23,27 +23,7 @@ diagnostics = pd.read_csv('data/mimic-iv-ed/2.2/ed/diagnosis.csv',on_bad_lines='
 ## Load from MIMIC-IV
 patients = pd.read_csv("data/mimic-iv/3.0/hosp/patients.csv", low_memory=False)
 
-
-## Load Discharge from MIMIC-IV-Note
-# Read the discharge.csv file into a string
-txt = open('data/mimic-iv-note/2.2/note/discharge.csv').read()
-
-txt = txt.replace('|', ',<vl>')  
-txt = txt.replace('," \n', ',<note> \n')
-txt = txt.replace('Followup Instructions:\n___\n"', 'Followup Instructions:\n___\n</note>|')
-
-# find text between <br> and </br> and replace any ',' with '<comma>'
-txt = re.sub(r'<note>([^<]*)</note>', lambda x: x.group(0).replace(',', '<comma>'), txt)
-
-# Remove all occurrences of double quotes '"' from the text
-txt = txt.replace('"', '')
-
-# Replace the 'text\n' pattern with 'text|' to format for CSV parsing
-txt = txt.replace('text\n', 'text|')
-
-# Use pandas to read the modified txt content as a CSV, using '|' as the line terminator
-df = pd.read_csv(StringIO(txt), lineterminator='|', on_bad_lines='warn')
-
+df = pd.read_csv("data/mimic-iv-note/2.2/note/discharge.csv", on_bad_lines='warn', low_memory=False)
 
 ## merge different datasets
 ## Add "stay_id" and "text" from edstays dataset
