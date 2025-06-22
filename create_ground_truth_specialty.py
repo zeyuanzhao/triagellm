@@ -4,9 +4,13 @@
 import pandas as pd
 from tqdm import tqdm
 from transformers import pipeline
+import transformers
 import torch
 import time
 import re
+
+# DEBUG: Logging
+# transformers.logging.set_verbosity_info()
 
 # DEBUG: function to monitor GPU usage
 def print_gpu_utilization():
@@ -23,7 +27,7 @@ def print_gpu_utilization():
 df = pd.read_csv('MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv')
 
 # DEBUG: only run for subset
-df = df.head(8)
+df = df.head(200)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df['primary_diagnosis'] = df['primary_diagnosis'].apply(lambda x: eval(x))
@@ -45,7 +49,7 @@ generator = pipeline(
     "text-generation",
     model=model,
     torch_dtype=torch.float16,
-    device_map={"": "cuda:2"},
+    device_map={"": "cuda:0"},
     # device_map="auto",
     model_kwargs={
         "load_in_8bit": False,
@@ -62,7 +66,7 @@ generator.tokenizer.padding_side = "left"
 # print("\nGPU status after model loading:")
 # print_gpu_utilization()
 
-# Print device mapping to confirm GPU usage
+# DEBUG: Print device mapping to confirm GPU usage
 if hasattr(generator.model, 'hf_device_map'):
     print("\nModel device mapping:", generator.model.hf_device_map)
 else:
@@ -102,17 +106,13 @@ for batch in tqdm([messages[i:i+batch_size] for i in range(0, len(messages), bat
         batch, 
         batch_size=batch_size, 
         max_new_tokens=max_tokens,
-        do_sample=False,
         return_full_text=False,
         clean_up_tokenization_spaces=True,
-        temperature=None, # Suppress generation flag warning
-        top_p=None,
-        top_k=None,
     )
     
     # DEBUG: Print time taken for batch
-    # batch_time = time.time() - batch_start
-    # print(f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)")
+    batch_time = time.time() - batch_start
+    print(f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)")
     
     if batch_results:
         results.extend(batch_results)
