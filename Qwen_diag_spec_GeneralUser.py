@@ -7,6 +7,7 @@ from transformers import pipeline
 import time
 import re
 import torch
+from torch.utils.data import DataLoader, Dataset
 
 # Load data from create_ground_truth_specialty.py
 df = pd.read_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv")
@@ -19,8 +20,9 @@ generator = pipeline(
     "text-generation",
     model=model,
     torch_dtype=torch.float16,
-    device_map={"": "cuda:0"},
+    device_map={"": "cuda:1"},
     # device_map="auto",
+    
     model_kwargs={
         "load_in_8bit": False,
         "load_in_4bit": False,
@@ -49,34 +51,57 @@ messages = df.apply(
     axis=1,
 ).to_list()
 
-# Define batch size and max tokens
-batch_size = 8
-max_tokens = 2048
+# Tokenize messages and get lengths
+token_lens = [
+    len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
+    for msg in messages
+]
 
-# Generate responses using the model with a progress bar
+# Sort messages by length
+sorted_pairs = sorted(zip(messages, token_lens), key=lambda x: x[1])
+messages_sorted, token_lens_sorted = zip(*sorted_pairs)
+
+# Pack messages into batches based on token budget
+max_batch_tokens = 12000
+max_new_tokens = 2048
+
+batches = []
+current_batch = []
+current_tokens = 0
+
+for msg, tok_len in zip(messages_sorted, token_lens_sorted):
+    total_len = tok_len + max_new_tokens
+    if current_tokens + total_len > max_batch_tokens:
+        batches.append(current_batch)
+        current_batch = [msg]
+        current_tokens = total_len
+    else:
+        current_batch.append(msg)
+        current_tokens += total_len
+if current_batch:
+    batches.append(current_batch)
+
+# Generate responses using dynamically packed batches
 results = []
 start_time = time.time()
-for batch in tqdm(
-    [messages[i : i + batch_size] for i in range(0, len(messages), batch_size)],
-    desc="Generating responses",
-):
+for batch in tqdm(batches, desc="Generating responses"):
     batch_start = time.time()
     batch_results = generator(
         batch,
-        batch_size=batch_size,
-        max_new_tokens=max_tokens,
+        batch_size=len(batch),
+        max_new_tokens=max_new_tokens,
         return_full_text=False,
         clean_up_tokenization_spaces=True,
     )
 
     # DEBUG: Print token lengths
-    token_lens = [
-        len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
-        for msg in batch
-    ]
-    print("Longest token length in batch: ", max(token_lens))
-    print("Average token length in batch: ", sum(token_lens) / len(token_lens))
-    print("Shortest token length in batch: ", min(token_lens))
+    # token_lens = [
+    #     len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
+    #     for msg in batch
+    # ]
+    # print("Longest token length in batch: ", max(token_lens))
+    # print("Average token length in batch: ", sum(token_lens) / len(token_lens))
+    # print("Shortest token length in batch: ", min(token_lens))
 
     # DEBUG: Print time taken for batch
     batch_time = time.time() - batch_start
