@@ -24,7 +24,7 @@ def print_gpu_utilization():
 df = pd.read_csv('MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv')
 
 # DEBUG: ONLY RUN FOR A SMALL SAMPLE
-df = df.head(5)
+df = df.head(8)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df['primary_diagnosis'] = df['primary_diagnosis'].apply(lambda x: eval(x))
@@ -45,7 +45,7 @@ generator = pipeline(
     "text-generation",
     model=model,
     torch_dtype=torch.float16,
-    device_map={"": "cuda:0"},
+    device_map={"": "cuda:2"},
     # device_map="auto",
     model_kwargs={
         "load_in_8bit": False,
@@ -87,7 +87,8 @@ user_prompt = "Diagnosis: {diagnosis}"
 messages = unique_diagnosis["primary_diagnosis"].apply(lambda x: [{"role": "system", "content": system_prompt},{"role": "user", "content": user_prompt.format(diagnosis=x)}]).tolist()
 
 # Generate responses using the model with a progress bar
-batch_size = 16
+# batch_size = 16
+batch_size = 32
 max_tokens = 2048
 
 results = []
@@ -146,3 +147,43 @@ unique_diagnosis["specialty_primary_diagnosis"] = specialty_predictions
 
 # Save results to CSV
 unique_diagnosis.to_csv('df_specialty_groundtruth.csv', index=False)
+
+# Merge ground truth
+# Parsing
+def parse_response(specialty):
+    # Parse whats in between <specialty> and </specialty> tag
+    specialty = specialty.split('<specialty>')[-1].split('</specialty>')[0]
+    return specialty
+
+unique_diagnosis["specialty_primary_diagnosis"] = unique_diagnosis["specialty_primary_diagnosis"].apply(parse_response)
+
+# Create a dictionary for fast lookup of specialties
+diagnosis_to_specialty = pd.Series(unique_diagnosis.specialty_primary_diagnosis.values, index=unique_diagnosis.primary_diagnosis).to_dict()
+
+# Function to map diagnosis list to a list of specialties
+def get_specialties(diagnosis_list_column, specialty_look_up_dict):
+
+    specialty_primary_diagnosis = diagnosis_list_column.apply(lambda diagnosis_list: [specialty_look_up_dict.get(diagnosis, 'Unknown Specialty') for diagnosis in diagnosis_list])
+    
+    return specialty_primary_diagnosis
+
+# Assign each diagnosis in the list of diagnoses of each row a specialty as a ground truth
+df['specialty_primary_diagnosis'] = get_specialties(df["primary_diagnosis"], diagnosis_to_specialty)
+
+# Save files (triage, diag, spec)
+df.to_csv('df_mimic_iv_ext_triage_diag_spec.csv', index=False)
+
+
+# Create Dataset for each modality (Specialty and Diagnosis, Triage)
+df_diag_spec = df.copy()
+df_triage = df.copy()
+
+
+# Cleaning the Dataframe for clarity
+df_diag_spec  = df_diag_spec.drop(columns=["subject_id", "hadm_id", "pain", "chiefcomplaint", "tests", "triage", "icd_code", "icd_title", "icd_version"], inplace=False)
+df_triage  = df_triage.drop(columns=["subject_id", "hadm_id", "pain", "chiefcomplaint", "tests", "icd_code", "icd_title", "icd_version", "diagnosis", "primary_diagnosis", "secondary_diagnosis", "specialty_primary_diagnosis"], inplace=False)
+
+
+# Save files
+df_diag_spec.to_csv('MIMIC-IV-Ext-Diagnosis-Specialty.csv', index=False)
+df_triage.to_csv('MIMIC-IV-Ext-Triage.csv', index=False)
