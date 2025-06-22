@@ -23,7 +23,7 @@ def print_gpu_utilization():
 df = pd.read_csv('MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv')
 
 # DEBUG: only run for subset
-# df = df.head(8)
+df = df.head(8)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df['primary_diagnosis'] = df['primary_diagnosis'].apply(lambda x: eval(x))
@@ -105,14 +105,19 @@ for batch in tqdm([messages[i:i+batch_size] for i in range(0, len(messages), bat
         do_sample=False,
         return_full_text=False,
         clean_up_tokenization_spaces=True,
+        temperature=None, # Suppress generation flag warning
+        top_p=None,
+        top_k=None,
     )
-    batch_time = time.time() - batch_start
-    print(f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)")
+    
+    # DEBUG: Print time taken for batch
+    # batch_time = time.time() - batch_start
+    # print(f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)")
     
     if batch_results:
         results.extend(batch_results)
 
-# Print time taken per batch and per prompt
+# DEBUG: Print time taken per batch and per prompt
 total_time = time.time() - start_time
 print(f"Total generation time: {total_time:.2f} seconds for {len(messages)} prompts")
 print(f"Average time per prompt: {total_time/len(messages):.2f} seconds")
