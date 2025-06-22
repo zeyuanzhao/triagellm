@@ -27,7 +27,7 @@ def print_gpu_utilization():
 df = pd.read_csv('MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv')
 
 # DEBUG: only run for subset
-df = df.head(200)
+# df = df.head(10)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df['primary_diagnosis'] = df['primary_diagnosis'].apply(lambda x: eval(x))
@@ -41,7 +41,7 @@ unique_diagnosis = pd.DataFrame(unique_diagnosis, columns=['primary_diagnosis'])
 # print("GPU status before model loading:")
 # print_gpu_utilization()
 
-# Load Qwen3-4B tokenizer and model
+# Load Qwen3-4B model
 model = "Qwen/Qwen3-4B"
 # model = "Qwen/QwQ-32B"
 
@@ -73,21 +73,22 @@ else:
     print("\nModel device:", next(generator.model.parameters()).device)
 
 # Create system and user prompts
-system_prompt = """You are an experienced healthcare professional with expertise in medical specialties. 
+system_prompt = "You are an experienced healthcare professional with expertise in medical and clinical domains. Determine the medical specialty most appropriate for the patient to consult based on the diagnosis. Please analyze the given diagnosis and predict the medical specialty that would typically manage the condition associated with it. If the condition might be treated by multiple specialties, prioritize the one most likely to manage the majority of cases. Respond with the specialty name only. Give the specialty in a <specialty> tag. If you can't find a specialty return 'no answer' in a <specialty> tag."
+# system_prompt = """You are an experienced healthcare professional with expertise in medical specialties. 
 
-Task: Determine the most appropriate medical specialty for the given diagnosis.
+# Task: Determine the most appropriate medical specialty for the given diagnosis.
 
-Instructions:
-1. Analyze the diagnosis carefully
-2. Consider which specialty typically manages this condition
-3. If multiple specialties could treat it, choose the primary/most common one
-4. Respond with ONLY the specialty name in <specialty> tags
-5. If uncertain, respond with <specialty>no answer</specialty>
+# Instructions:
+# 1. Analyze the diagnosis carefully
+# 2. Consider which specialty typically manages this condition
+# 3. If multiple specialties could treat it, choose the primary/most common one
+# 4. Respond with ONLY the specialty name in <specialty> tags
+# 5. If you can't find a specialty, respond with <specialty>no answer</specialty>
 
-Examples:
-- Myocardial infarction → <specialty>Cardiology</specialty>
-- Pneumonia → <specialty>Pulmonology</specialty>
-- Fracture → <specialty>Orthopedics</specialty>"""
+# Examples:
+# - Myocardial infarction → <specialty>Cardiology</specialty>
+# - Pneumonia → <specialty>Pulmonology</specialty>
+# - Fracture → <specialty>Orthopedics</specialty>"""
 user_prompt = "Diagnosis: {diagnosis}"
 messages = unique_diagnosis["primary_diagnosis"].apply(lambda x: [{"role": "system", "content": system_prompt},{"role": "user", "content": user_prompt.format(diagnosis=x)}]).tolist()
 

@@ -1,0 +1,129 @@
+## PREDICT SPECIATLY AND DIAGNOSIS GENERAL USER CASE
+
+# Import libraries
+import pandas as pd
+from tqdm import tqdm
+from transformers import pipeline
+import time
+import re
+import torch
+
+# Load data from create_ground_truth_specialty.py
+df = pd.read_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv")
+
+# Load Qwen3-4B model
+model = "Qwen/Qwen3-4B"
+# model = "Qwen/QwQ-32B"
+
+generator = pipeline(
+    "text-generation",
+    model=model,
+    torch_dtype=torch.float16,
+    device_map={"": "cuda:0"},
+    # device_map="auto",
+    model_kwargs={
+        "load_in_8bit": False,
+        "load_in_4bit": False,
+    },
+)
+
+# Setup tokenizer
+if generator.tokenizer.pad_token is None:
+    generator.tokenizer.pad_token = generator.tokenizer.eos_token
+generator.tokenizer.padding_side = "left"
+
+# Create system and user prompts
+system_prompt = """You are an experienced healthcare professional with expertise in determining the medical specialty and diagnosis based on a patient's history of present illness and personal information. Review the data and identify the three most likely, distinct specialties to manage the condition, followed by the three most likely diagnoses. List specialties first, in order of likelihood, then diagnoses. 
+Respond with the specialties in <specialty> tags and the diagnoses in <diagnosis> tags."""
+user_prompt = (
+    "History of present illness: {hpi} and personal information: {patient_info}."
+)
+messages = df.apply(
+    lambda x: [
+        {"role": "system", "content": system_prompt},
+        {
+            "role": "user",
+            "content": user_prompt.format(hpi=x["HPI"], patient_info=x["patient_info"]),
+        },
+    ],
+    axis=1,
+).to_list()
+
+# Define batch size and max tokens
+batch_size = 8
+max_tokens = 2048
+
+# Generate responses using the model with a progress bar
+results = []
+start_time = time.time()
+for batch in tqdm(
+    [messages[i : i + batch_size] for i in range(0, len(messages), batch_size)],
+    desc="Generating responses",
+):
+    batch_start = time.time()
+    batch_results = generator(
+        batch,
+        batch_size=batch_size,
+        max_new_tokens=max_tokens,
+        return_full_text=False,
+        clean_up_tokenization_spaces=True,
+    )
+
+    # DEBUG: Print token lengths
+    token_lens = [
+        len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
+        for msg in batch
+    ]
+    print("Longest token length in batch: ", max(token_lens))
+    print("Average token length in batch: ", sum(token_lens) / len(token_lens))
+    print("Shortest token length in batch: ", min(token_lens))
+
+    # DEBUG: Print time taken for batch
+    batch_time = time.time() - batch_start
+    print(
+        f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)"
+    )
+
+    if batch_results:
+        results.extend(batch_results)
+
+# DEBUG: Print time taken per batch and per prompt
+total_time = time.time() - start_time
+print(f"Total generation time: {total_time:.2f} seconds for {len(messages)} prompts")
+print(f"Average time per prompt: {total_time/len(messages):.2f} seconds")
+
+# Separate thinking content
+thinking_contents = []
+output_contents = []
+
+for result in results:
+    try:
+        if isinstance(result, list) and len(result) > 0:
+            generated_text = result[0]["generated_text"]
+        elif isinstance(result, dict):
+            generated_text = result["generated_text"]
+        else:
+            generated_text = str(result)
+
+        thinking_match = re.search(
+            r"<think>\n(.+?)</think>", generated_text, flags=re.DOTALL
+        )
+        thinking_content = (
+            thinking_match.group(1).strip() if thinking_match else "no thinking"
+        )
+        output_content = (
+            generated_text[thinking_match.end() :].strip()
+            if thinking_match
+            else generated_text.strip()
+        )
+
+        thinking_contents.append(thinking_content)
+        output_contents.append(output_content)
+    except Exception as e:
+        print(f"Error processing result: {e}")
+        print(f"Result type: {type(result)}, Result: {result}")
+        thinking_contents.append("error")
+        output_contents.append("error")
+
+df["diag_spec_Qwen3_4B"] = output_contents
+df.to_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv", index=False)
