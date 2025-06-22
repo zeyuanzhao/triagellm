@@ -4,12 +4,11 @@
 import pandas as pd
 from tqdm import tqdm
 from transformers import pipeline
-from torch.utils.data import Dataset
 import torch
 import time
 import re
 
-# Function to monitor GPU usage
+# DEBUG: function to monitor GPU usage
 def print_gpu_utilization():
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
@@ -23,8 +22,8 @@ def print_gpu_utilization():
 # Load Data from mimic_iv_preprocessing.py
 df = pd.read_csv('MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv')
 
-# DEBUG: ONLY RUN FOR A SMALL SAMPLE
-df = df.head(8)
+# DEBUG: only run for subset
+# df = df.head(8)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df['primary_diagnosis'] = df['primary_diagnosis'].apply(lambda x: eval(x))
@@ -34,8 +33,9 @@ diagnoses = [diagnosis for sublist in df['primary_diagnosis'] for diagnosis in s
 unique_diagnosis = set(diagnoses)
 unique_diagnosis = pd.DataFrame(unique_diagnosis, columns=['primary_diagnosis'])
 
-print("GPU status before model loading:")
-print_gpu_utilization()
+# DEBUG: Print gpu status before loading the model
+# print("GPU status before model loading:")
+# print_gpu_utilization()
 
 # Load Qwen3-4B tokenizer and model
 model = "Qwen/Qwen3-4B"
@@ -58,8 +58,9 @@ if generator.tokenizer.pad_token is None:
     generator.tokenizer.pad_token = generator.tokenizer.eos_token
 generator.tokenizer.padding_side = "left"
 
-print("\nGPU status after model loading:")
-print_gpu_utilization()
+# DEBUG: Print gpu status after loading the model
+# print("\nGPU status after model loading:")
+# print_gpu_utilization()
 
 # Print device mapping to confirm GPU usage
 if hasattr(generator.model, 'hf_device_map'):
@@ -67,7 +68,7 @@ if hasattr(generator.model, 'hf_device_map'):
 else:
     print("\nModel device:", next(generator.model.parameters()).device)
 
-# Create prompts
+# Create system and user prompts
 system_prompt = """You are an experienced healthcare professional with expertise in medical specialties. 
 
 Task: Determine the most appropriate medical specialty for the given diagnosis.
@@ -86,11 +87,13 @@ Examples:
 user_prompt = "Diagnosis: {diagnosis}"
 messages = unique_diagnosis["primary_diagnosis"].apply(lambda x: [{"role": "system", "content": system_prompt},{"role": "user", "content": user_prompt.format(diagnosis=x)}]).tolist()
 
-# Generate responses using the model with a progress bar
-# batch_size = 16
+# Define batch size and max tokens
 batch_size = 32
+# batch_size = 16
+
 max_tokens = 2048
 
+# Generate responses using the model with a progress bar.
 results = []
 start_time = time.time()
 for batch in tqdm([messages[i:i+batch_size] for i in range(0, len(messages), batch_size)], desc="Generating responses"):
@@ -109,6 +112,7 @@ for batch in tqdm([messages[i:i+batch_size] for i in range(0, len(messages), bat
     if batch_results:
         results.extend(batch_results)
 
+# Print time taken per batch and per prompt
 total_time = time.time() - start_time
 print(f"Total generation time: {total_time:.2f} seconds for {len(messages)} prompts")
 print(f"Average time per prompt: {total_time/len(messages):.2f} seconds")
@@ -173,16 +177,13 @@ df['specialty_primary_diagnosis'] = get_specialties(df["primary_diagnosis"], dia
 # Save files (triage, diag, spec)
 df.to_csv('df_mimic_iv_ext_triage_diag_spec.csv', index=False)
 
-
 # Create Dataset for each modality (Specialty and Diagnosis, Triage)
 df_diag_spec = df.copy()
 df_triage = df.copy()
 
-
 # Cleaning the Dataframe for clarity
 df_diag_spec  = df_diag_spec.drop(columns=["subject_id", "hadm_id", "pain", "chiefcomplaint", "tests", "triage", "icd_code", "icd_title", "icd_version"], inplace=False)
 df_triage  = df_triage.drop(columns=["subject_id", "hadm_id", "pain", "chiefcomplaint", "tests", "icd_code", "icd_title", "icd_version", "diagnosis", "primary_diagnosis", "secondary_diagnosis", "specialty_primary_diagnosis"], inplace=False)
-
 
 # Save files
 df_diag_spec.to_csv('MIMIC-IV-Ext-Diagnosis-Specialty.csv', index=False)
