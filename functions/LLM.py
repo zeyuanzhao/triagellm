@@ -148,11 +148,14 @@ def separate_thinking(results):
                 if thinking_match
                 else "<think>NO THINKING</think>"
             )
-            output_content = (
-                generated_text[thinking_match.end() :].strip()
-                if thinking_match
-                else generated_text.strip()
-            )
+
+            if thinking_match:
+                output_content = generated_text[thinking_match.end() :].strip()
+            elif "<think>" in generated_text and not thinking_match:
+                output_content = "NO OUTPUT"
+                thinking_content = generated_text.strip()
+            else:
+                output_content = generated_text.strip()
 
             thinking_contents.append(thinking_content)
             output_contents.append(output_content)

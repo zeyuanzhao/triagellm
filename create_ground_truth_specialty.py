@@ -90,7 +90,7 @@ def parse_response(specialty):
     specialty_match = re.search(
         r"<specialty>(.+?)</specialty>", specialty, re.IGNORECASE
     )
-    return specialty_match.group(1).strip() if specialty_match else "NO ANSWER"
+    return specialty_match.group(1).strip() if specialty_match else "NO OUTPUT"
 
 
 unique_diagnosis["specialty_primary_diagnosis"] = unique_diagnosis[
