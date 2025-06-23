@@ -55,7 +55,7 @@ results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_
 thinking_contents, output_contents = separate_thinking(results)
 
 # Save results to a csv file
-df["diag_Qwen3_4B"] = output_contents
+df["spec_Qwen3_4B"] = output_contents
 
 # Save thinking and responses to a csv file
 thinking_df = pd.DataFrame(
