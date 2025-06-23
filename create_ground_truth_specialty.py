@@ -40,8 +40,12 @@ Examples:
 - Myocardial infarction → <specialty>Cardiology</specialty>
 - Pneumonia → <specialty>Pulmonology</specialty>
 - Fracture → <specialty>Orthopedics</specialty>
-- Ice cream → <specialty>NO ANSWER</specialty>"""
-user_prompt = "Diagnosis: {diagnosis}"
+- PRIMARY DIAGNOSIS: → <specialty>NO ANSWER</specialty>
+- Ice cream → <specialty>NO ANSWER</specialty>
+- Expiration → <specialty>NO ANSWER</specialty>
+"""
+user_prompt = """Diagnosis: 
+{diagnosis}"""
 messages = (
     unique_diagnosis["primary_diagnosis"]
     .apply(
@@ -103,7 +107,7 @@ def get_specialties(diagnosis_list_column, specialty_look_up_dict):
 
     specialty_primary_diagnosis = diagnosis_list_column.apply(
         lambda diagnosis_list: [
-            specialty_look_up_dict.get(diagnosis, "Unknown Specialty")
+            specialty_look_up_dict.get(diagnosis, "UNKNOWN SPECIALTY")
             for diagnosis in diagnosis_list
         ]
     )

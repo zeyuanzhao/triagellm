@@ -11,7 +11,7 @@ DEVICE_MAP = {"": "cuda:1"}
 df = pd.read_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv")
 
 # DEBUG: Run on subset
-df = df.head(100)
+# df = df.head(100)
 
 # Create system and user prompts
 system_prompt = """You are an experienced healthcare professional with expertise in determining the most appropriate diagnoses based on a patient's history of present illness and personal information.

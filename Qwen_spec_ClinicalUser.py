@@ -11,7 +11,7 @@ DEVICE_MAP = {"": "cuda:1"}
 df = pd.read_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv")
 
 # DEBUG: Run on subset
-df = df.head(100)
+# df = df.head(100)
 
 # Create system and user prompts
 system_prompt = """You are an experienced healthcare professional with expertise in determining the most appropriate medical specialty based on a patient's history of present illness, personal information, and initial vitals.
@@ -44,7 +44,11 @@ messages = df.apply(
         {"role": "system", "content": system_prompt},
         {
             "role": "user",
-            "content": user_prompt.format(hpi=x["HPI"], patient_info=x["patient_info"], initial_vitals=x["initial_vitals"]),
+            "content": user_prompt.format(
+                hpi=x["HPI"],
+                patient_info=x["patient_info"],
+                initial_vitals=x["initial_vitals"],
+            ),
         },
     ],
     axis=1,
