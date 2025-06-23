@@ -58,17 +58,10 @@ results = generate_responses(messages, device_map=DEVICE_MAP, batch_size=32)
 
 # Separate thinking from output
 thinking_contents, output_contents = separate_thinking(results)
-specialty_predictions = []
-for output in output_contents:
-    specialty_match = re.search(r"<specialty>(.+?)</specialty>", output, re.IGNORECASE)
-    specialty_predictions.append(
-        specialty_match.group(0).strip()
-        if specialty_match
-        else "<specialty>NO ANSWER</specialty>"
-    )
+
 
 # Add specialty predictions to the DataFrame
-unique_diagnosis["specialty_primary_diagnosis"] = specialty_predictions
+unique_diagnosis["specialty_primary_diagnosis"] = output_contents
 
 # Save results to CSV
 unique_diagnosis.to_csv("df_specialty_groundtruth.csv", index=False)
@@ -83,6 +76,7 @@ thinking_df = pd.DataFrame(
 )
 thinking_df.to_csv("df_specialty_groundtruth_thinking.csv", index=False)
 
+
 # Merge ground truth
 # Parsing
 def parse_response(specialty):
@@ -90,7 +84,7 @@ def parse_response(specialty):
     specialty_match = re.search(
         r"<specialty>(.+?)</specialty>", specialty, re.IGNORECASE
     )
-    return specialty_match.group(1).strip() if specialty_match else "NO ANSWER"
+    return specialty_match.group(1).strip() if specialty_match else "NO OUTPUT"
 
 
 unique_diagnosis["specialty_primary_diagnosis"] = unique_diagnosis[
