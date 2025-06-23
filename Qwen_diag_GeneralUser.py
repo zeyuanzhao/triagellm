@@ -22,7 +22,6 @@ generator = pipeline(
     torch_dtype=torch.float16,
     device_map={"": "cuda:1"},
     # device_map="auto",
-    
     model_kwargs={
         "load_in_8bit": False,
         "load_in_4bit": False,
@@ -35,8 +34,23 @@ if generator.tokenizer.pad_token is None:
 generator.tokenizer.padding_side = "left"
 
 # Create system and user prompts
-system_prompt = """You are an experienced healthcare professional with expertise in determining the medical specialty and diagnosis based on a patient's history of present illness and personal information. Review the data and identify the three most likely, distinct specialties to manage the condition, followed by the three most likely diagnoses. List specialties first, in order of likelihood, then diagnoses. 
-Respond with the specialties in <specialty> tags and the diagnoses in <diagnosis> tags."""
+system_prompt = """You are an experienced healthcare professional with expertise in determining the most appropriate diagnoses based on a patient's history of present illness and personal information.
+
+Task: Determine the 3 most appropriate medical specialties. Determine the 3 most appropriate diagnoses.
+
+Instructions:
+1. Analyze the patient's history of present illness and personal information carefully.
+2. Identify the top 3 most probable diagnoses based on the provided information.
+3. Order the diagnoses by their likelihood of being correct.
+4. If there are more than 3 diagnoses, select the most relevant ones.
+5. Respond with the diagnoses in <diagnosis> tags.
+6. There should be one diagnosis per <diagnosis> tag, which should be separated by one newline.
+
+Example response:
+<diagnosis>Diagnosis 1</diagnosis>
+<diagnosis>Diagnosis 2</diagnosis>
+<diagnosis>Diagnosis 3</diagnosis>
+"""
 user_prompt = (
     "History of present illness: {hpi} and personal information: {patient_info}."
 )
@@ -53,8 +67,7 @@ messages = df.apply(
 
 # Tokenize messages and get lengths
 token_lens = [
-    len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
-    for msg in messages
+    len(generator.tokenizer.apply_chat_template(msg, tokenize=True)) for msg in messages
 ]
 
 # Sort messages by length
