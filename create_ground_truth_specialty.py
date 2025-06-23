@@ -13,7 +13,7 @@ DEVICE_MAP = {"": "cuda:0"}
 df = pd.read_csv("MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv")
 
 # DEBUG: only run for subset
-df = df.head(10)
+# df = df.head(10)
 
 # Convert the diagnosis rows into lists - data in columns are stored as strings but actually represent lists
 df["primary_diagnosis"] = df["primary_diagnosis"].apply(lambda x: eval(x))
@@ -54,7 +54,7 @@ messages = (
 )
 
 # Generate specialty ground truths
-results = generate_responses(messages, device_map=DEVICE_MAP)
+results = generate_responses(messages, device_map=DEVICE_MAP, batch_size=32)
 
 # Separate thinking from output
 thinking_contents, output_contents = separate_thinking(results)

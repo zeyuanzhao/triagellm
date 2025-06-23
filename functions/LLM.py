@@ -13,16 +13,17 @@ def generate_responses(
     model_kwargs=None,
     max_batch_tokens=32000,
     max_new_tokens=2048,
-    expected_length=256,
+    expected_length=512,
+    batch_size=None,
 ):
-    
+
     # DEBUG: Logging
     # transformers.logging.set_verbosity_info()
-    
+
     # DEBUG: Print gpu status before loading the model
     # print("GPU status before model loading:")
     # print_gpu_utilization()
-    
+
     # Initialize pipeline with specified model and settings
     generator = pipeline(
         "text-generation",
@@ -31,11 +32,11 @@ def generate_responses(
         device_map=device_map,
         model_kwargs=model_kwargs,
     )
-    
+
     # DEBUG: Print gpu status after loading the model
     # print("\nGPU status after model loading:")
     # print_gpu_utilization()
-    
+
     # DEBUG: Print device mapping to confirm GPU usage
     if hasattr(generator.model, "hf_device_map"):
         print("\nModel device mapping:", generator.model.hf_device_map)
@@ -54,25 +55,31 @@ def generate_responses(
     ]
 
     # Sort messages by length
-    sorted_pairs = sorted(zip(messages, token_lens), key=lambda x: x[1])
-    messages_sorted, token_lens_sorted = zip(*sorted_pairs)
+    sort_order = range(len(messages))
+    sorted_pairs = sorted(zip(messages, token_lens, sort_order), key=lambda x: x[1])
+    messages_sorted, token_lens_sorted, sort_order = zip(*sorted_pairs)
 
     # Pack messages into batches based on token budget
     batches = []
     current_batch = []
     current_tokens = 0
-
-    for msg, tok_len in zip(messages_sorted, token_lens_sorted):
-        total_len = tok_len + expected_length
-        if current_tokens + total_len > max_batch_tokens:
+    if batch_size is None:
+        for msg, tok_len in zip(messages_sorted, token_lens_sorted):
+            total_len = tok_len + expected_length
+            if current_tokens + total_len > max_batch_tokens:
+                batches.append(current_batch)
+                current_batch = [msg]
+                current_tokens = total_len
+            else:
+                current_batch.append(msg)
+                current_tokens += total_len
+        if current_batch:
             batches.append(current_batch)
-            current_batch = [msg]
-            current_tokens = total_len
-        else:
-            current_batch.append(msg)
-            current_tokens += total_len
-    if current_batch:
-        batches.append(current_batch)
+    else:
+        # If batch_size is specified, create fixed-size batches
+        for i in range(0, len(messages_sorted), batch_size):
+            batch = messages_sorted[i : i + batch_size]
+            batches.append(batch)
 
     # Generate responses using dynamically packed batches
     results = []
@@ -112,6 +119,10 @@ def generate_responses(
     )
     print(f"Average time per prompt: {total_time/len(messages):.2f} seconds")
 
+    # Unsort results to match original order
+    unsorted_pairs = sorted(zip(results, sort_order), key=lambda x: x[1])
+    results, _ = zip(*unsorted_pairs)
+
     return results
 
 
@@ -133,7 +144,9 @@ def separate_thinking(results):
                 r"<think>\n(.+?)</think>", generated_text, flags=re.DOTALL
             )
             thinking_content = (
-                thinking_match.group(0).strip() if thinking_match else "<think>NO THINKING</think>"
+                thinking_match.group(0).strip()
+                if thinking_match
+                else "<think>NO THINKING</think>"
             )
             output_content = (
                 generated_text[thinking_match.end() :].strip()
