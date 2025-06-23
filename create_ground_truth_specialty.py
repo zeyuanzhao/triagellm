@@ -73,17 +73,24 @@ unique_diagnosis["specialty_primary_diagnosis"] = specialty_predictions
 # Save results to CSV
 unique_diagnosis.to_csv("df_specialty_groundtruth.csv", index=False)
 
+# Save thinking and responses to CSV
+thinking_df = pd.DataFrame(
+    {
+        "primary_diagnosis": unique_diagnosis["primary_diagnosis"],
+        "response": output_contents,
+        "thinking": thinking_contents,
+    }
+)
+thinking_df.to_csv("df_specialty_groundtruth_thinking.csv", index=False)
 
 # Merge ground truth
 # Parsing
 def parse_response(specialty):
     # Parse whats in between <specialty> and </specialty> tag
-    specialty_match = re.search(r"<specialty>(.+?)</specialty>", specialty, re.IGNORECASE)
-    return (
-        specialty_match.group(1).strip()
-        if specialty_match
-        else "NO ANSWER"
+    specialty_match = re.search(
+        r"<specialty>(.+?)</specialty>", specialty, re.IGNORECASE
     )
+    return specialty_match.group(1).strip() if specialty_match else "NO ANSWER"
 
 
 unique_diagnosis["specialty_primary_diagnosis"] = unique_diagnosis[

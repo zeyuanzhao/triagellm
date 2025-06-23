@@ -45,8 +45,21 @@ messages = df.apply(
     axis=1,
 ).to_list()
 
-results = generate_responses(messages, device_map=DEVICE_MAP)
+# Generate responses and separate thinking from output
+results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
 thinking_contents, output_contents = separate_thinking(results)
 
+# Save results to a csv file
 df["diag_Qwen3_4B"] = output_contents
+
+# Save thinking and responses to a csv file
+thinking_df = pd.DataFrame(
+    {
+        "stay_id": df["stay_id"],
+        "response": output_contents,
+        "thinking": thinking_contents,
+    }
+)
+
 df.to_csv("MIMIC-IV-Ext-Diagnosis-General.csv", index=False)
+thinking_df.to_csv("MIMIC-IV-Ext-Diagnosis-General-Thinking.csv", index=False)
