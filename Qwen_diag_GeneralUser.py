@@ -1,4 +1,4 @@
-## PREDICT SPECIATLY AND DIAGNOSIS GENERAL USER CASE
+# PREDICT DIAGNOSIS GENERAL USER CASE
 
 # Import libraries
 import pandas as pd
@@ -16,7 +16,7 @@ df = df.head(100)
 # Create system and user prompts
 system_prompt = """You are an experienced healthcare professional with expertise in determining the most appropriate diagnoses based on a patient's history of present illness and personal information.
 
-Task: Determine the 3 most appropriate medical specialties. Determine the 3 most appropriate diagnoses.
+Task: Determine the 3 most appropriate diagnoses.
 
 Instructions:
 1. Analyze the patient's history of present illness and personal information carefully.
@@ -31,9 +31,11 @@ Example response:
 <diagnosis>Diagnosis 2</diagnosis>
 <diagnosis>Diagnosis 3</diagnosis>
 """
-user_prompt = (
-    "History of present illness: {hpi} and personal information: {patient_info}."
-)
+user_prompt = """History of present illness: 
+{hpi}
+====
+Personal information: 
+{patient_info}."""
 messages = df.apply(
     lambda x: [
         {"role": "system", "content": system_prompt},
