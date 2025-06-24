@@ -12,7 +12,7 @@ def generate_responses(
     device_map={"": "cuda:0"},
     model_kwargs=None,
     max_batch_tokens=32000,
-    max_new_tokens=2048,
+    max_new_tokens=8192,
     expected_length=512,
     batch_size=None,
 ):
@@ -84,6 +84,7 @@ def generate_responses(
     # Generate responses using dynamically packed batches
     results = []
     start_time = time.time()
+    print("Start time: ", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(start_time)))
     for batch in tqdm(batches, desc="Generating responses"):
         batch_start = time.time()
         batch_results = generator(
@@ -109,7 +110,7 @@ def generate_responses(
         # DEBUG: Print time taken for batch
         batch_time = time.time() - batch_start
         print(
-            f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt)"
+            f"Batch processed in {batch_time:.2f} seconds ({batch_time/len(batch):.2f}s per prompt, {len(batch)} prompts)"
         )
 
     # DEBUG: Print time taken per batch and per prompt
