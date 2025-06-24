@@ -28,14 +28,18 @@ del df_general, df_clinical
 
 # Function to extract the prediction from the <specialty> tag
 def parse_specialty(specialty):
-    # Parse 'whats in between the <specialty> and </specialty> tags
+    # Parse what's in between the <specialty> and </specialty> tags
     if specialty == "NO OUTPUT":
         return ["NO OUTPUT"] * 3
-    spec1 = specialty.split("<specialty>")[1].split("</specialty>")[0]
-    spec2 = specialty.split("<specialty>")[2].split("</specialty>")[0]
-    spec3 = specialty.split("<specialty>")[3].split("</specialty>")[0]
-    specialty = [spec1, spec2, spec3]
-    return specialty
+    try:
+        spec1 = specialty.split("<specialty>")[1].split("</specialty>")[0]
+        spec2 = specialty.split("<specialty>")[2].split("</specialty>")[0]
+        spec3 = specialty.split("<specialty>")[3].split("</specialty>")[0]
+        specialty = [spec1, spec2, spec3]
+        return specialty
+    except Exception as e:
+        print(f"Error parsing specialty: {specialty}", f"{e}")
+        return ["PARSING ERROR"] * 3
 
 
 df["specialty_Qwen3_4B_General"] = df["spec_Qwen3_4B_General"].apply(parse_specialty)
@@ -65,4 +69,5 @@ df = df.drop(
     ]
 )
 
+# Save to CSV
 df.to_csv("MIMIC-IV-Ext-Specialty-prediction.csv", index=False) 
