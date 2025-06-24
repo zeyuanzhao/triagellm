@@ -70,4 +70,4 @@ df = df.drop(
 )
 
 # Save to CSV
-df.to_csv("MIMIC-IV-Ext-Specialty-prediction.csv", index=False) 
+df.to_csv("MIMIC-IV-Ext-Specialty-prediction.csv", index=False)

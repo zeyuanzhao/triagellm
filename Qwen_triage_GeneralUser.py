@@ -66,5 +66,5 @@ thinking_df = pd.DataFrame(
     }
 )
 
-df.to_csv('MIMIC-IV-Ext-Triage-General.csv', index=False)
-thinking_df.to_csv('MIMIC-IV-Ext-Triage-General-Thinking.csv', index=False)
+df.to_csv("MIMIC-IV-Ext-Triage-General.csv", index=False)
+thinking_df.to_csv("MIMIC-IV-Ext-Triage-General-Thinking.csv", index=False)
