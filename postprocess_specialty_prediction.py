@@ -2,7 +2,7 @@
 
 # Import libraries
 import pandas as pd
-from functions.cleanup import remove_leading_newline
+from functions.cleanup import remove_leading_newline, remove_numeration
 
 
 # Load data from Qwen_spec_ClinicalUser.py and Qwen_spec_GeneralUser.py
@@ -55,10 +55,10 @@ df["specialty_Qwen3_4B_Clinical"] = df["specialty_Qwen3_4B_Clinical"].apply(
 
 # Remove numerations
 df["specialty_Qwen3_4B_General"] = df["specialty_Qwen3_4B_General"].apply(
-    lambda x: [remove_leading_newline(entry) for entry in x]
+    lambda x: [remove_numeration(entry) for entry in x]
 )
 df["specialty_Qwen3_4B_Clinical"] = df["specialty_Qwen3_4B_Clinical"].apply(
-    lambda x: [remove_leading_newline(entry) for entry in x]
+    lambda x: [remove_numeration(entry) for entry in x]
 )
 
 # Clean up dataframe
