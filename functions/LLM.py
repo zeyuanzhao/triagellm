@@ -12,7 +12,7 @@ def generate_responses(
     device_map={"": "cuda:0"},
     model_kwargs=None,
     max_batch_tokens=32000,
-    max_new_tokens=8192,
+    max_new_tokens=16384,
     expected_length=512,
     batch_size=None,
 ):

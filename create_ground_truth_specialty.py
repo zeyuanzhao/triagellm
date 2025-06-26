@@ -58,7 +58,9 @@ messages = (
 )
 
 # Generate specialty ground truths
-results = generate_responses(messages, device_map=DEVICE_MAP, batch_size=32)
+results = generate_responses(
+    messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=32, max_new_tokens=16384
+)
 
 # Separate thinking from output
 thinking_contents, output_contents = separate_thinking(results)

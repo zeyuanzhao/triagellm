@@ -40,7 +40,7 @@ df["difference_Clinical"] = df.apply(
     lambda row: difference(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
 )
 
-df.to_csv("MIMIC-IV-Ext-Triage-prediction.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Triage-evaluation.csv", index=False)
 
 strict_accuracy_General = df["strict_eval_General"].mean()
 range_accuracy_General = df["range_eval_General"].mean()
