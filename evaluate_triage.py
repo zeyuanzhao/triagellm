@@ -3,11 +3,11 @@ import pandas as pd
 df = pd.read_csv("MIMIC-IV-Ext-Triage-prediction.csv")
 
 
-def evaluate_strict(groundtruth, prediction):
+def evaluate_triage_strict(groundtruth, prediction):
     return groundtruth == prediction
 
 
-def evaluate_range(groundtruth, prediction):
+def evaluate_triage_range(groundtruth, prediction):
     return (groundtruth == prediction) | (
         groundtruth == prediction - 1 and prediction != 0
     )
@@ -18,19 +18,19 @@ def difference(groundtruth, prediction):
 
 
 df["strict_eval_General"] = df.apply(
-    lambda row: evaluate_strict(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
+    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
 )
 
 df["range_eval_General"] = df.apply(
-    lambda row: evaluate_range(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
+    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
 )
 
 df["strict_eval_Clinical"] = df.apply(
-    lambda row: evaluate_strict(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
+    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
 )
 
 df["range_eval_Clinical"] = df.apply(
-    lambda row: evaluate_range(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
+    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
 )
 
 df["difference_General"] = df.apply(
