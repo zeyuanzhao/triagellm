@@ -35,6 +35,7 @@ Predicted diagnosis 2: {pred_diag_2}
 Predicted diagnosis 3: {pred_diag_3}
 """
 
+
 # Function to parse the evaluation from the <evaluation> tag
 def parse_evaluation(evaluation):
     # Parse what's in between the <evaluation> and </evaluation> tags
@@ -49,6 +50,7 @@ def parse_evaluation(evaluation):
     except Exception as e:
         print(f"Error parsing evaluation: {evaluation}", f"{e}")
         return ["PARSING ERROR"] * 3
+
 
 def judge_diagnoses(df, column_name):
     messages = df.apply(
@@ -72,16 +74,23 @@ def judge_diagnoses(df, column_name):
     output_contents = [parse_evaluation(evaluation) for evaluation in output_contents]
     return thinking_contents, output_contents
 
-Qwen3_4B_General_thinking, df["judge_Qwen3_4B_General"] = judge_diagnoses(df, "diagnosis_Qwen3_4B_General")
-Qwen3_4B_Clinical_thinking, df["judge_Qwen3_4B_Clinical"] = judge_diagnoses(df, "diagnosis_Qwen3_4B_Clinical")
 
-thinking_df = pd.DataFrame({
-    "stay_id": df["stay_id"],
-    "judge_Qwen3_4B_General": df["judge_Qwen3_4B_General"],
-    "judge_Qwen3_4B_Clinical": df["judge_Qwen3_4B_Clinical"],
-    "thinking_Qwen3_4B_General": Qwen3_4B_General_thinking,
-    "thinking_Qwen3_4B_Clinical": Qwen3_4B_Clinical_thinking,
-})
+Qwen3_4B_General_thinking, df["judge_Qwen3_4B_General"] = judge_diagnoses(
+    df, "diagnosis_Qwen3_4B_General"
+)
+Qwen3_4B_Clinical_thinking, df["judge_Qwen3_4B_Clinical"] = judge_diagnoses(
+    df, "diagnosis_Qwen3_4B_Clinical"
+)
+
+thinking_df = pd.DataFrame(
+    {
+        "stay_id": df["stay_id"],
+        "judge_Qwen3_4B_General": df["judge_Qwen3_4B_General"],
+        "judge_Qwen3_4B_Clinical": df["judge_Qwen3_4B_Clinical"],
+        "thinking_Qwen3_4B_General": Qwen3_4B_General_thinking,
+        "thinking_Qwen3_4B_Clinical": Qwen3_4B_Clinical_thinking,
+    }
+)
 
 df.to_csv("MIMIC-IV-Ext-Diagnosis-evaluation.csv", index=False)
 thinking_df.to_csv("MIMIC-IV-Ext-Diagnosis-evaluation-Thinking.csv", index=False)

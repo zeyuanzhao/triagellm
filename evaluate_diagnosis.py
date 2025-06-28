@@ -10,7 +10,11 @@ def convert_list(results):
 
 def evaluate_strict_diagnosis(results, num_groundtruths):
     correct = min(results.count("True"), num_groundtruths)
-    return correct / min(len(results), num_groundtruths) if num_groundtruths > 0 else float("nan")
+    return (
+        correct / min(len(results), num_groundtruths)
+        if num_groundtruths > 0
+        else float("nan")
+    )
 
 
 def evaluate_overlap_diagnosis(results):
@@ -19,14 +23,34 @@ def evaluate_overlap_diagnosis(results):
 
 df["judge_Qwen3_4B_General"] = df["judge_Qwen3_4B_General"].apply(convert_list)
 df["judge_Qwen3_4B_Clinical"] = df["judge_Qwen3_4B_Clinical"].apply(convert_list)
-df["specialty_primary_diagnosis"] = df["specialty_primary_diagnosis"].apply(convert_list)
+df["specialty_primary_diagnosis"] = df["specialty_primary_diagnosis"].apply(
+    convert_list
+)
 
 df["evaluate_strict_Qwen3_4B_General"] = df.apply(
-    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_General"], len([specialty for specialty in x["specialty_primary_diagnosis"] if specialty != "NO ANSWER"])),
+    lambda x: evaluate_strict_diagnosis(
+        x["judge_Qwen3_4B_General"],
+        len(
+            [
+                specialty
+                for specialty in x["specialty_primary_diagnosis"]
+                if specialty != "NO ANSWER"
+            ]
+        ),
+    ),
     axis=1,
 )
 df["evaluate_strict_Qwen3_4B_Clinical"] = df.apply(
-    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_Clinical"], len([specialty for specialty in x["specialty_primary_diagnosis"] if specialty != "NO ANSWER"])),
+    lambda x: evaluate_strict_diagnosis(
+        x["judge_Qwen3_4B_Clinical"],
+        len(
+            [
+                specialty
+                for specialty in x["specialty_primary_diagnosis"]
+                if specialty != "NO ANSWER"
+            ]
+        ),
+    ),
     axis=1,
 )
 df["evaluate_overlap_Qwen3_4B_General"] = df.apply(
@@ -37,6 +61,9 @@ df["evaluate_overlap_Qwen3_4B_Clinical"] = df.apply(
 )
 
 df.to_csv("MIMIC-IV-Ext-Diagnosis-evaluation.csv", index=False)
+df.dropna(
+    subset=["evaluate_strict_Qwen3_4B_General", "evaluate_strict_Qwen3_4B_Clinical"]
+)
 
 strict_accuracy_General = df["evaluate_strict_Qwen3_4B_General"].mean()
 strict_accuracy_Clinical = df["evaluate_strict_Qwen3_4B_Clinical"].mean()

@@ -18,19 +18,23 @@ def difference(groundtruth, prediction):
 
 
 df["strict_eval_General"] = df.apply(
-    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
+    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_General"]),
+    axis=1,
 )
 
 df["range_eval_General"] = df.apply(
-    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_General"]), axis=1
+    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_General"]),
+    axis=1,
 )
 
 df["strict_eval_Clinical"] = df.apply(
-    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
+    lambda row: evaluate_triage_strict(row["triage"], row["triage_Qwen3_4B_Clinical"]),
+    axis=1,
 )
 
 df["range_eval_Clinical"] = df.apply(
-    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_Clinical"]), axis=1
+    lambda row: evaluate_triage_range(row["triage"], row["triage_Qwen3_4B_Clinical"]),
+    axis=1,
 )
 
 df["difference_General"] = df.apply(
