@@ -19,14 +19,14 @@ def evaluate_overlap_diagnosis(results):
 
 df["judge_Qwen3_4B_General"] = df["judge_Qwen3_4B_General"].apply(convert_list)
 df["judge_Qwen3_4B_Clinical"] = df["judge_Qwen3_4B_Clinical"].apply(convert_list)
-df["primary_diagnosis"] = df["primary_diagnosis"].apply(convert_list)
+df["specialty_primary_diagnosis"] = df["specialty_primary_diagnosis"].apply(convert_list)
 
 df["evaluate_strict_Qwen3_4B_General"] = df.apply(
-    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_General"], len(x["primary_diagnosis"])),
+    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_General"], len([specialty for specialty in x["specialty_primary_diagnosis"] if specialty != "NO ANSWER"])),
     axis=1,
 )
 df["evaluate_strict_Qwen3_4B_Clinical"] = df.apply(
-    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_Clinical"], len(x["primary_diagnosis"])),
+    lambda x: evaluate_strict_diagnosis(x["judge_Qwen3_4B_Clinical"], len([specialty for specialty in x["specialty_primary_diagnosis"] if specialty != "NO ANSWER"])),
     axis=1,
 )
 df["evaluate_overlap_Qwen3_4B_General"] = df.apply(
