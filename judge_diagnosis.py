@@ -50,7 +50,7 @@ def parse_evaluation(evaluation):
         print(f"Error parsing evaluation: {evaluation}", f"{e}")
         return ["PARSING ERROR"] * 3
 
-def evaluate_diagnoses(df, column_name):
+def judge_diagnoses(df, column_name):
     messages = df.apply(
         lambda x: [
             {"role": "system", "content": system_prompt},
@@ -72,13 +72,13 @@ def evaluate_diagnoses(df, column_name):
     output_contents = [parse_evaluation(evaluation) for evaluation in output_contents]
     return thinking_contents, output_contents
 
-Qwen3_4B_General_thinking, df["eval_Qwen3_4B_General"] = evaluate_diagnoses(df, "diagnosis_Qwen3_4B_General")
-Qwen3_4B_Clinical_thinking, df["eval_Qwen3_4B_Clinical"] = evaluate_diagnoses(df, "diagnosis_Qwen3_4B_Clinical")
+Qwen3_4B_General_thinking, df["judge_Qwen3_4B_General"] = judge_diagnoses(df, "diagnosis_Qwen3_4B_General")
+Qwen3_4B_Clinical_thinking, df["judge_Qwen3_4B_Clinical"] = judge_diagnoses(df, "diagnosis_Qwen3_4B_Clinical")
 
 thinking_df = pd.DataFrame({
     "stay_id": df["stay_id"],
-    "eval_Qwen3_4B_General": df["eval_Qwen3_4B_General"],
-    "eval_Qwen3_4B_Clinical": df["eval_Qwen3_4B_Clinical"],
+    "judge_Qwen3_4B_General": df["judge_Qwen3_4B_General"],
+    "judge_Qwen3_4B_Clinical": df["judge_Qwen3_4B_Clinical"],
     "thinking_Qwen3_4B_General": Qwen3_4B_General_thinking,
     "thinking_Qwen3_4B_Clinical": Qwen3_4B_Clinical_thinking,
 })
