@@ -157,8 +157,10 @@ def evaluate_strict_specialty(groundtruths, predictions):
     return [prediction.lower() in groundtruths for prediction in predictions].count(
         True
     ) / min(len(predictions), len(groundtruths))
-    
 
+
+def evaluate_include_specialty(groundtruths, predictions):
+    return len(set(groundtruths) & set(predictions)) != 0
 
 
 df["normalized_specialty_Qwen3_4B_General"] = df.apply(
@@ -186,6 +188,20 @@ df["eval_strict_Qwen3_4B_Clinical"] = df.apply(
     ),
     axis=1,
 )
+df["eval_overlap_Qwen3_4B_General"] = df.apply(
+    lambda x: evaluate_include_specialty(
+        x["normalized_specialty_primary_diagnosis"],
+        x["normalized_specialty_Qwen3_4B_General"],
+    ),
+    axis=1,
+)
+df["eval_overlap_Qwen3_4B_Clinical"] = df.apply(
+    lambda x: evaluate_include_specialty(
+        x["normalized_specialty_primary_diagnosis"],
+        x["normalized_specialty_Qwen3_4B_Clinical"],
+    ),
+    axis=1,
+)
 
 df.to_csv("MIMIC-IV-Ext-Specialty-evaluation.csv", index=False)
 
@@ -193,8 +209,12 @@ df = df.dropna(subset=["eval_strict_Qwen3_4B_General", "eval_strict_Qwen3_4B_Cli
 
 accuracy_strict_General = df["eval_strict_Qwen3_4B_General"].mean()
 accuracy_strict_Clinical = df["eval_strict_Qwen3_4B_Clinical"].mean()
+accuracy_overlap_General = df["eval_overlap_Qwen3_4B_General"].mean()
+accuracy_overlap_Clinical = df["eval_overlap_Qwen3_4B_Clinical"].mean()
 
 with open("specialty-results.txt", "w") as f:
     f.write("Specialty Evaluation Results\n")
     f.write(f"Strict Accuracy Qwen3_4B_General: {accuracy_strict_General:.4f}\n")
     f.write(f"Strict Accuracy Qwen3_4B_Clinical: {accuracy_strict_Clinical:.4f}\n")
+    f.write(f"Overlap Accuracy Qwen3_4B_General: {accuracy_overlap_General:.4f}\n")
+    f.write(f"Overlap Accuracy Qwen3_4B_Clinical: {accuracy_overlap_Clinical:.4f}\n")
