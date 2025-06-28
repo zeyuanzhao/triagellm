@@ -154,12 +154,14 @@ def evaluate_strict_specialty(groundtruths, predictions):
     )
     if len(groundtruths) == 0 or len(predictions) == 0:
         return float("nan")
-    return [prediction.lower() in groundtruths for prediction in predictions].count(
-        True
-    ) / min(len(predictions), len(groundtruths))
+    correct = min(
+        [prediction.lower() in groundtruths for prediction in predictions].count(True),
+        len(groundtruths),
+    )
+    return correct / min(len(predictions), len(groundtruths))
 
 
-def evaluate_include_specialty(groundtruths, predictions):
+def evaluate_overlap_specialty(groundtruths, predictions):
     return len(set(groundtruths) & set(predictions)) != 0
 
 
@@ -189,14 +191,14 @@ df["eval_strict_Qwen3_4B_Clinical"] = df.apply(
     axis=1,
 )
 df["eval_overlap_Qwen3_4B_General"] = df.apply(
-    lambda x: evaluate_include_specialty(
+    lambda x: evaluate_overlap_specialty(
         x["normalized_specialty_primary_diagnosis"],
         x["normalized_specialty_Qwen3_4B_General"],
     ),
     axis=1,
 )
 df["eval_overlap_Qwen3_4B_Clinical"] = df.apply(
-    lambda x: evaluate_include_specialty(
+    lambda x: evaluate_overlap_specialty(
         x["normalized_specialty_primary_diagnosis"],
         x["normalized_specialty_Qwen3_4B_Clinical"],
     ),
