@@ -56,7 +56,7 @@ original_subset = df.copy()
 
 # Generate responses and separate thinking from output for Qwen3-4B
 print("Starting Qwen3-4B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
+results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP, batch_size=28)
 thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
 # Save Qwen3-4B results immediately
@@ -82,7 +82,7 @@ thinking_df.to_csv("df_specialty_general.csv", index=False)
 
 # Generate responses and separate thinking from output for Qwen3-8B
 print("Starting Qwen3-8B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=16)
 thinking_contents_8b, output_contents_8b = separate_thinking(results)
 
 # Save Qwen3-8B results

@@ -63,14 +63,18 @@ original_subset = df.copy()
 
 # Generate responses and separate thinking from output for Qwen3-4B
 print("Starting Qwen3-4B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
+results = generate_responses(
+    messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP, batch_size=28
+)
 thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
 # Save Qwen3-4B results immediately
 original_subset["Qwen3_4B_specialty_clinical"] = pd.Series(output_contents_4b)
 full_df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")
 full_df = full_df.merge(
-    original_subset[["stay_id", "Qwen3_4B_specialty_clinical"]], on="stay_id", how="left"
+    original_subset[["stay_id", "Qwen3_4B_specialty_clinical"]],
+    on="stay_id",
+    how="left",
 )
 
 # Update thinking dataframe with 4B results
@@ -89,14 +93,18 @@ thinking_df.to_csv("df_specialty_clinical.csv", index=False)
 
 # Generate responses and separate thinking from output for Qwen3-8B
 print("Starting Qwen3-8B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+results = generate_responses(
+    messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=16
+)
 thinking_contents_8b, output_contents_8b = separate_thinking(results)
 
 # Save Qwen3-8B results
 original_subset["Qwen3_8B_specialty_clinical"] = pd.Series(output_contents_8b)
 full_df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")
 full_df = full_df.merge(
-    original_subset[["stay_id", "Qwen3_8B_specialty_clinical"]], on="stay_id", how="left"
+    original_subset[["stay_id", "Qwen3_8B_specialty_clinical"]],
+    on="stay_id",
+    how="left",
 )
 
 # Update thinking dataframe with 8B results

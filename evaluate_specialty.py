@@ -216,7 +216,7 @@ accuracy_overlap_Clinical = df["eval_overlap_Qwen3_4B_Clinical"].mean()
 
 with open("specialty-results.txt", "w") as f:
     f.write("Specialty Evaluation Results\n")
-    f.write(f"Strict Accuracy Qwen3_4B_General: {accuracy_strict_General:.4f}\n")
-    f.write(f"Strict Accuracy Qwen3_4B_Clinical: {accuracy_strict_Clinical:.4f}\n")
-    f.write(f"Overlap Accuracy Qwen3_4B_General: {accuracy_overlap_General:.4f}\n")
-    f.write(f"Overlap Accuracy Qwen3_4B_Clinical: {accuracy_overlap_Clinical:.4f}\n")
+    f.write(f"Strict Accuracy Qwen3-4B General: {accuracy_strict_General:.4f}\n")
+    f.write(f"Strict Accuracy Qwen3-4B Clinical: {accuracy_strict_Clinical:.4f}\n")
+    f.write(f"Overlap Accuracy Qwen3-4B General: {accuracy_overlap_General:.4f}\n")
+    f.write(f"Overlap Accuracy Qwen3-4B Clinical: {accuracy_overlap_Clinical:.4f}\n")
