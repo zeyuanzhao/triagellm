@@ -5,25 +5,8 @@ import pandas as pd
 from functions.cleanup import remove_leading_newline, remove_numeration
 
 
-# Load data from Qwen_diag_ClinicalUser.py and Qwen_diag_GeneralUser.py
-df_general = pd.read_csv("MIMIC-IV-Ext-Diagnosis-General.csv").rename(
-    columns={"diag_Qwen3_4B": "diag_Qwen3_4B_General"}
-)
-df_clinical = pd.read_csv("MIMIC-IV-Ext-Diagnosis-Clinical.csv").rename(
-    columns={"diag_Qwen3_4B": "diag_Qwen3_4B_Clinical"}
-)
-df = df_general.merge(
-    df_clinical.drop(
-        columns=[
-            col
-            for col in df_clinical.columns
-            if col in df_general.columns and col != "stay_id"
-        ]
-    ),
-    on="stay_id",
-    how="outer",
-)
-del df_general, df_clinical
+# Load data from Qwen_diagnosis_ClinicalUser.py and Qwen_diagnosis_GeneralUser.py
+df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
 
 
 # Function to extract the prediction from the <diagnosis> tag
@@ -42,32 +25,46 @@ def parse_diagnosis(diagnosis):
         return ["PARSING ERROR"] * 3
 
 
-df["diagnosis_Qwen3_4B_General"] = df["diag_Qwen3_4B_General"].apply(parse_diagnosis)
-df["diagnosis_Qwen3_4B_Clinical"] = df["diag_Qwen3_4B_Clinical"].apply(parse_diagnosis)
+df["Qwen3_4B_diagnosis_general"] = df["Qwen3_4B_diagnosis_general"].apply(
+    parse_diagnosis
+)
+df["Qwen3_4B_diagnosis_clinical"] = df["Qwen3_4B_diagnosis_clinical"].apply(
+    parse_diagnosis
+)
+df["Qwen3_8B_diagnosis_general"] = df["Qwen3_8B_diagnosis_general"].apply(
+    parse_diagnosis
+)
+df["Qwen3_8B_diagnosis_clinical"] = df["Qwen3_8B_diagnosis_clinical"].apply(
+    parse_diagnosis
+)
 
 # Remove leading newlines
-df["diagnosis_Qwen3_4B_General"] = df["diagnosis_Qwen3_4B_General"].apply(
+df["Qwen3_4B_diagnosis_general"] = df["Qwen3_4B_diagnosis_general"].apply(
     remove_leading_newline
 )
-df["diagnosis_Qwen3_4B_Clinical"] = df["diagnosis_Qwen3_4B_Clinical"].apply(
+df["Qwen3_4B_diagnosis_clinical"] = df["Qwen3_4B_diagnosis_clinical"].apply(
+    remove_leading_newline
+)
+df["Qwen3_8B_diagnosis_general"] = df["Qwen3_8B_diagnosis_general"].apply(
+    remove_leading_newline
+)
+df["Qwen3_8B_diagnosis_clinical"] = df["Qwen3_8B_diagnosis_clinical"].apply(
     remove_leading_newline
 )
 
 # Remove numerations
-df["diagnosis_Qwen3_4B_General"] = df["diagnosis_Qwen3_4B_General"].apply(
+df["Qwen3_4B_diagnosis_general"] = df["Qwen3_4B_diagnosis_general"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
-df["diagnosis_Qwen3_4B_Clinical"] = df["diagnosis_Qwen3_4B_Clinical"].apply(
+df["Qwen3_4B_diagnosis_clinical"] = df["Qwen3_4B_diagnosis_clinical"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
-
-# Clean up dataframe
-df = df.drop(
-    columns=[
-        "diag_Qwen3_4B_General",
-        "diag_Qwen3_4B_Clinical",
-    ]
+df["Qwen3_8B_diagnosis_general"] = df["Qwen3_8B_diagnosis_general"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
+)
+df["Qwen3_8B_diagnosis_clinical"] = df["Qwen3_8B_diagnosis_clinical"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
 )
 
 # Save to CSV
-df.to_csv("MIMIC-IV-Ext-Diagnosis-prediction.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)

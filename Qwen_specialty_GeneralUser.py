@@ -5,7 +5,7 @@ import pandas as pd
 from functions.LLM import generate_responses, separate_thinking
 
 # Settings
-DEVICE_MAP = {"": "cuda:2"}
+DEVICE_MAP = {"": "cuda:3"}
 
 # Load data from create_groundtruth.py
 df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")

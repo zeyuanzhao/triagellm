@@ -1,9 +1,9 @@
 # Exclude data from repository
 data
-*[Mm][Ii][Mm][Ii][Cc]*.csv
-*debug*.txt
-df*.csv
-*results*.txt
+*[Mm][Ii][Mm][Ii][Cc]*.csv**
+*debug*.txt**
+df*.csv**
+*results*.txt**
 
 
 # Created by https://www.toptal.com/developers/gitignore/api/visualstudiocode,python,jupyternotebooks,linux,macos
