@@ -7,11 +7,15 @@ from functions.LLM import generate_responses, separate_thinking
 # Settings
 DEVICE_MAP = {"": "cuda:1"}
 
-# Load Data from create_ground_truth_specialty.py
+# Load Data from create_groundtruth.py
 df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+try:
+    thinking_df = pd.read_csv("df_triage_clinical.csv")
+except FileNotFoundError:
+    thinking_df = pd.DataFrame(columns=["stay_id"])
 
 # DEBUG: Run on subset
-# df = df.head(100)
+# df = df.head(20)
 
 # Create system and user prompts
 system_prompt = """You are a nurse with emergency and triage experience. You have expertise in determining the most appropriate triage level using the patient's history of present illness, personal information and initial vitals. 
@@ -57,21 +61,57 @@ messages = df.apply(
     axis=1,
 ).to_list()
 
-# Generate responses and separate thinking from output
+# Store original subset for consistent row alignment
+original_subset = df.copy()
+
+# Generate responses and separate thinking from output for Qwen3-4B
+print("Starting Qwen3-4B model inference")
 results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
-thinking_contents, output_contents = separate_thinking(results)
+thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
-# Save results to a csv file
-df["triage_Qwen3_4B"] = output_contents
-
-# Save thinking and responses to a csv file
-thinking_df = pd.DataFrame(
-    {
-        "stay_id": df["stay_id"],
-        "thinking_Qwen3_4B": thinking_contents,
-        "response_Qwen3_4B": output_contents,
-    }
+# Save Qwen3-4B results immediately
+original_subset["Qwen3_4B_triage_clinical"] = pd.Series(output_contents_4b)
+full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+full_df = full_df.merge(
+    original_subset[["stay_id", "Qwen3_4B_triage_clinical"]], on="stay_id", how="left"
 )
 
-df.to_csv("MIMIC-IV-Ext-Triage-Clinical.csv", index=False)
-thinking_df.to_csv("MIMIC-IV-Ext-Triage-Clinical-Thinking.csv", index=False)
+# Update thinking dataframe with 4B results
+thinking_4b_data = pd.DataFrame(
+    {
+        "stay_id": original_subset["stay_id"],
+        "Qwen3_4B_triage_clinical": pd.Series(output_contents_4b),
+        "Qwen3_4B_triage_clinical_thinking": pd.Series(thinking_contents_4b),
+    }
+)
+thinking_df = thinking_df.merge(thinking_4b_data, on="stay_id", how="outer")
+
+# Save intermediate results
+full_df.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
+thinking_df.to_csv("df_triage_clinical.csv", index=False)
+
+# Generate responses and separate thinking from output for Qwen3-8B
+print("Starting Qwen3-8B model inference")
+results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+thinking_contents_8b, output_contents_8b = separate_thinking(results)
+
+# Save Qwen3-8B results
+original_subset["Qwen3_8B_triage_clinical"] = pd.Series(output_contents_8b)
+full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+full_df = full_df.merge(
+    original_subset[["stay_id", "Qwen3_8B_triage_clinical"]], on="stay_id", how="left"
+)
+
+# Update thinking dataframe with 8B results
+thinking_8b_data = pd.DataFrame(
+    {
+        "stay_id": original_subset["stay_id"],
+        "Qwen3_8B_triage_clinical": pd.Series(output_contents_8b),
+        "Qwen3_8B_triage_clinical_thinking": pd.Series(thinking_contents_8b),
+    }
+)
+thinking_df = thinking_df.merge(thinking_8b_data, on="stay_id", how="outer")
+
+# Save final results
+full_df.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
+thinking_df.to_csv("df_triage_clinical.csv", index=False)

@@ -24,7 +24,7 @@ unique_diagnosis = set(diagnoses)
 unique_diagnosis = pd.DataFrame(unique_diagnosis, columns=["primary_diagnosis"])
 
 # Create system and user prompts
-system_prompt = """You are an experienced healthcare professional with expertise in medical specialties. 
+system_prompt = """You are an experienced healthcare professional with expertise in medical specialties.
 
 Task: Determine the most appropriate medical specialty for the given diagnosis.
 
@@ -44,7 +44,7 @@ Examples:
 - Ice cream → <specialty>NO ANSWER</specialty>
 - Expiration → <specialty>NO ANSWER</specialty>
 """
-user_prompt = """Diagnosis: 
+user_prompt = """Diagnosis:
 {diagnosis}"""
 messages = (
     unique_diagnosis["primary_diagnosis"]
@@ -59,7 +59,11 @@ messages = (
 
 # Generate specialty ground truths
 results = generate_responses(
-    messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=32, max_new_tokens=16384
+    messages,
+    model="Qwen/Qwen3-8B",
+    device_map=DEVICE_MAP,
+    batch_size=32,
+    max_new_tokens=16384,
 )
 
 # Separate thinking from output
@@ -125,43 +129,39 @@ df["specialty_primary_diagnosis"] = get_specialties(
 # Save files (triage, diag, spec)
 df.to_csv("df_mimic_iv_ext_triage_diag_spec.csv", index=False)
 
-# Create Dataset for each modality (Specialty and Diagnosis, Triage)
-df_diag_spec = df.copy()
-df_triage = df.copy()
+df = pd.read_csv("df_mimic_iv_ext_triage_diag_spec.csv")
 
-# Cleaning the Dataframe for clarity
-df_diag_spec = df_diag_spec.drop(
-    columns=[
-        "subject_id",
-        "hadm_id",
-        "pain",
-        "chiefcomplaint",
-        "tests",
-        "triage",
-        "icd_code",
-        "icd_title",
-        "icd_version",
-    ],
-    inplace=False,
+# Rename columns for clarity
+df = df.rename(
+    columns={
+        "primary_diagnosis": "gt_diagnosis",
+        "triage": "gt_triage",
+        "specialty_primary_diagnosis": "gt_specialty",
+        "secondary_diagnosis": "gt_secondary_diagnosis",
+        "diagnosis": "gt_full_diagnosis",
+    }
 )
-df_triage = df_triage.drop(
-    columns=[
-        "subject_id",
-        "hadm_id",
-        "pain",
-        "chiefcomplaint",
-        "tests",
-        "icd_code",
-        "icd_title",
-        "icd_version",
-        "diagnosis",
-        "primary_diagnosis",
-        "secondary_diagnosis",
-        "specialty_primary_diagnosis",
-    ],
-    inplace=False,
-)
+
+# Create separate CSV files for diagnosis, triage, and specialty
+df_diag = df[
+    [
+        "stay_id",
+        "patient_info",
+        "initial_vitals",
+        "HPI",
+        "gt_full_diagnosis",
+        "gt_secondary_diagnosis",
+        "gt_diagnosis",
+    ]
+].sort_values(by=["stay_id"])
+df_triage = df[
+    ["stay_id", "patient_info", "initial_vitals", "HPI", "gt_triage"]
+].sort_values(by=["stay_id"])
+df_spec = df[
+    ["stay_id", "patient_info", "initial_vitals", "HPI", "gt_specialty"]
+].sort_values(by=["stay_id"])
 
 # Save files
-df_diag_spec.to_csv("MIMIC-IV-Ext-Diagnosis-Specialty.csv", index=False)
+df_diag.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)
 df_triage.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
+df_spec.to_csv("MIMIC-IV-Ext-Specialty.csv", index=False)

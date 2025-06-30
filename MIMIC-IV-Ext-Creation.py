@@ -555,4 +555,4 @@ df = df[:2200]
 
 
 ## save file
-df.to_csv("MIMIC-IV-Ext-Triage-Specialty-Diagnosis-Decision-Support.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Decision-Support.csv", index=False)
