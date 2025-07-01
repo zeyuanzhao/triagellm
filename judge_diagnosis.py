@@ -4,7 +4,7 @@ import ast
 
 DEVICE_MAP = {"": "cuda:1"}
 
-df = pd.read_csv("MIMIC-IV-Ext-Diagnosis-prediction.csv")
+df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
 
 # df = df.head(5)
 
@@ -75,22 +75,32 @@ def judge_diagnoses(df, column_name):
     return thinking_contents, output_contents
 
 
-Qwen3_4B_General_thinking, df["judge_Qwen3_4B_General"] = judge_diagnoses(
-    df, "diagnosis_Qwen3_4B_General"
+Qwen3_4B_General_thinking, df["judge_Qwen3_4B_diagnosis_general"] = judge_diagnoses(
+    df, "Qwen3_4B_diagnosis_general"
 )
-Qwen3_4B_Clinical_thinking, df["judge_Qwen3_4B_Clinical"] = judge_diagnoses(
-    df, "diagnosis_Qwen3_4B_Clinical"
+Qwen3_4B_Clinical_thinking, df["judge_Qwen3_4B_diagnosis_clinical"] = judge_diagnoses(
+    df, "Qwen3_4B_diagnosis_clinical"
+)
+Qwen3_8B_General_thinking, df["judge_Qwen3_8B_diagnosis_general"] = judge_diagnoses(
+    df, "Qwen3_8B_diagnosis_general"
+)
+Qwen3_8B_Clinical_thinking, df["judge_Qwen3_8B_diagnosis_clinical"] = judge_diagnoses(
+    df, "Qwen3_8B_diagnosis_clinical"
 )
 
 thinking_df = pd.DataFrame(
     {
         "stay_id": df["stay_id"],
-        "judge_Qwen3_4B_General": df["judge_Qwen3_4B_General"],
-        "judge_Qwen3_4B_Clinical": df["judge_Qwen3_4B_Clinical"],
-        "thinking_Qwen3_4B_General": Qwen3_4B_General_thinking,
-        "thinking_Qwen3_4B_Clinical": Qwen3_4B_Clinical_thinking,
+        "judge_Qwen3_4B_diagnosis_general": df["judge_Qwen3_4B_diagnosis_general"],
+        "judge_Qwen3_4B_diagnosis_general_thinking": Qwen3_4B_General_thinking,
+        "judge_Qwen3_4B_diagnosis_clinical": df["judge_Qwen3_4B_diagnosis_clinical"],
+        "judge_Qwen3_4B_diagnosis_clinical_thinking": Qwen3_4B_Clinical_thinking,
+        "judge_Qwen3_8B_diagnosis_general": df["judge_Qwen3_8B_diagnosis_general"],
+        "judge_Qwen3_8B_diagnosis_general_thinking": Qwen3_8B_General_thinking,
+        "judge_Qwen3_8B_diagnosis_clinical": df["judge_Qwen3_8B_diagnosis_clinical"],
+        "judge_Qwen3_8B_diagnosis_clinical_thinking": Qwen3_8B_Clinical_thinking,
     }
 )
 
-df.to_csv("MIMIC-IV-Ext-Diagnosis-evaluation.csv", index=False)
-thinking_df.to_csv("MIMIC-IV-Ext-Diagnosis-evaluation-Thinking.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)
+thinking_df.to_csv("df_diagnosis_judge.csv", index=False)
