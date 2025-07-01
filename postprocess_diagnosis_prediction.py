@@ -2,6 +2,7 @@
 
 # Import libraries
 import pandas as pd
+import ast
 from functions.cleanup import remove_leading_newline, remove_numeration
 
 
@@ -12,6 +13,12 @@ df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
 # Function to extract the prediction from the <diagnosis> tag
 def parse_diagnosis(diagnosis):
     # Parse what's in between the <diagnosis> and </diagnosis> tags
+    try:
+        diagnosis_list = ast.literal_eval(diagnosis)
+        if isinstance(diagnosis_list, list):
+            return diagnosis_list
+    except (ValueError, SyntaxError):
+        pass
     if diagnosis == "NO OUTPUT":
         return ["NO OUTPUT"] * 3
     try:

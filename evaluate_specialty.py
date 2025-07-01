@@ -1,7 +1,7 @@
 import pandas as pd
 import ast
 
-df = pd.read_csv("MIMIC-IV-Ext-Specialty-prediction.csv")
+df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")
 specialty_map = {
     # --- ENT / Otorhinolaryngology ---
     "ent": "Otorhinolaryngology",

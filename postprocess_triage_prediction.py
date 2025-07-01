@@ -3,6 +3,7 @@
 # Import libraries
 import pandas as pd
 import re
+import ast
 from functions.cleanup import remove_leading_newline
 
 # Load data from Qwen_triage_ClinicalUser.py and Qwen_triage_GeneralUser.py
@@ -29,6 +30,12 @@ del df_general, df_clinical
 # Function to extract the prediction from the <acuity> tag
 def parse_triage(triage):
     # Parse what's in between the <acuity> and </acuity> tags
+    try:
+        triage_int = ast.literal_eval(triage)
+        if isinstance(triage_int, int):
+            return triage_int
+    except (ValueError, SyntaxError):
+        pass
     if triage == "NO OUTPUT":
         return "NO OUTPUT"
     try:

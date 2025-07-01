@@ -3,32 +3,21 @@
 # Import libraries
 import pandas as pd
 from functions.cleanup import remove_leading_newline, remove_numeration
+import ast
 
-
-# Load data from Qwen_spec_ClinicalUser.py and Qwen_spec_GeneralUser.py
-df_general = pd.read_csv("MIMIC-IV-Ext-Specialty-General.csv").rename(
-    columns={"spec_Qwen3_4B": "spec_Qwen3_4B_General"}
-)
-df_clinical = pd.read_csv("MIMIC-IV-Ext-Specialty-Clinical.csv").rename(
-    columns={"spec_Qwen3_4B": "spec_Qwen3_4B_Clinical"}
-)
-df = df_general.merge(
-    df_clinical.drop(
-        columns=[
-            col
-            for col in df_clinical.columns
-            if col in df_general.columns and col != "stay_id"
-        ]
-    ),
-    on="stay_id",
-    how="outer",
-)
-del df_general, df_clinical
+# Load data from Qwen_specialty_ClinicalUser.py and Qwen_specialty_GeneralUser.py
+df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")
 
 
 # Function to extract the prediction from the <specialty> tag
 def parse_specialty(specialty):
     # Parse what's in between the <specialty> and </specialty> tags
+    try:
+        specialty_list = ast.literal_eval(specialty)
+        if isinstance(specialty_list, list):
+            return specialty_list
+    except (ValueError, SyntaxError):
+        pass
     if specialty == "NO OUTPUT":
         return ["NO OUTPUT"] * 3
     try:
@@ -42,32 +31,46 @@ def parse_specialty(specialty):
         return ["PARSING ERROR"] * 3
 
 
-df["specialty_Qwen3_4B_General"] = df["spec_Qwen3_4B_General"].apply(parse_specialty)
-df["specialty_Qwen3_4B_Clinical"] = df["spec_Qwen3_4B_Clinical"].apply(parse_specialty)
+df["Qwen3_4B_specialty_general"] = df["Qwen3_4B_specialty_general"].apply(
+    parse_specialty
+)
+df["Qwen3_4B_specialty_clinical"] = df["Qwen3_4B_specialty_clinical"].apply(
+    parse_specialty
+)
+df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
+    parse_specialty
+)
+df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
+    parse_specialty
+)
 
 # Remove leading newlines
-df["specialty_Qwen3_4B_General"] = df["specialty_Qwen3_4B_General"].apply(
+df["Qwen3_4B_specialty_general"] = df["Qwen3_4B_specialty_general"].apply(
     remove_leading_newline
 )
-df["specialty_Qwen3_4B_Clinical"] = df["specialty_Qwen3_4B_Clinical"].apply(
+df["Qwen3_4B_specialty_clinical"] = df["Qwen3_4B_specialty_clinical"].apply(
+    remove_leading_newline
+)
+df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
+    remove_leading_newline
+)
+df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
     remove_leading_newline
 )
 
 # Remove numerations
-df["specialty_Qwen3_4B_General"] = df["specialty_Qwen3_4B_General"].apply(
+df["Qwen3_4B_specialty_general"] = df["Qwen3_4B_specialty_general"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
-df["specialty_Qwen3_4B_Clinical"] = df["specialty_Qwen3_4B_Clinical"].apply(
+df["Qwen3_4B_specialty_clinical"] = df["Qwen3_4B_specialty_clinical"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
-
-# Clean up dataframe
-df = df.drop(
-    columns=[
-        "spec_Qwen3_4B_General",
-        "spec_Qwen3_4B_Clinical",
-    ]
+df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
+)
+df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
 )
 
 # Save to CSV
-df.to_csv("MIMIC-IV-Ext-Specialty-prediction.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Specialty.csv", index=False)
