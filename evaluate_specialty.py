@@ -165,58 +165,123 @@ def evaluate_overlap_specialty(groundtruths, predictions):
     return len(set(groundtruths) & set(predictions)) != 0
 
 
-df["normalized_specialty_Qwen3_4B_General"] = df.apply(
-    lambda x: normalize(x["specialty_Qwen3_4B_General"]), axis=1
+df["normalized_Qwen3_4B_specialty_general"] = df.apply(
+    lambda x: normalize(x["Qwen3_4B_specialty_general"]), axis=1
 )
-df["normalized_specialty_Qwen3_4B_Clinical"] = df.apply(
-    lambda x: normalize(x["specialty_Qwen3_4B_Clinical"]), axis=1
+df["normalized_Qwen3_4B_specialty_clinical"] = df.apply(
+    lambda x: normalize(x["Qwen3_4B_specialty_clinical"]), axis=1
 )
-df["normalized_specialty_primary_diagnosis"] = df.apply(
-    lambda x: normalize(x["specialty_primary_diagnosis"]), axis=1
+df["normalized_Qwen3_8B_specialty_general"] = df.apply(
+    lambda x: normalize(x["Qwen3_8B_specialty_general"]), axis=1
 )
+df["normalized_Qwen3_8B_specialty_clinical"] = df.apply(
+    lambda x: normalize(x["Qwen3_8B_specialty_clinical"]), axis=1
+)
+df["normalized_gt_specialty"] = df.apply(lambda x: normalize(x["gt_specialty"]), axis=1)
 
 
-df["eval_strict_Qwen3_4B_General"] = df.apply(
+df["eval_strict_Qwen3_4B_specialty_general"] = df.apply(
     lambda x: evaluate_strict_specialty(
-        x["normalized_specialty_primary_diagnosis"],
-        x["normalized_specialty_Qwen3_4B_General"],
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_4B_specialty_general"],
     ),
     axis=1,
 )
-df["eval_strict_Qwen3_4B_Clinical"] = df.apply(
+df["eval_strict_Qwen3_4B_specialty_clinical"] = df.apply(
     lambda x: evaluate_strict_specialty(
-        x["normalized_specialty_primary_diagnosis"],
-        x["normalized_specialty_Qwen3_4B_Clinical"],
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_4B_specialty_clinical"],
     ),
     axis=1,
 )
-df["eval_overlap_Qwen3_4B_General"] = df.apply(
+df["eval_strict_Qwen3_8B_specialty_general"] = df.apply(
+    lambda x: evaluate_strict_specialty(
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_8B_specialty_general"],
+    ),
+    axis=1,
+)
+df["eval_strict_Qwen3_8B_specialty_clinical"] = df.apply(
+    lambda x: evaluate_strict_specialty(
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_8B_specialty_clinical"],
+    ),
+    axis=1,
+)
+df["eval_overlap_Qwen3_4B_specialty_general"] = df.apply(
     lambda x: evaluate_overlap_specialty(
-        x["normalized_specialty_primary_diagnosis"],
-        x["normalized_specialty_Qwen3_4B_General"],
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_4B_specialty_general"],
     ),
     axis=1,
 )
-df["eval_overlap_Qwen3_4B_Clinical"] = df.apply(
+df["eval_overlap_Qwen3_4B_specialty_clinical"] = df.apply(
     lambda x: evaluate_overlap_specialty(
-        x["normalized_specialty_primary_diagnosis"],
-        x["normalized_specialty_Qwen3_4B_Clinical"],
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_4B_specialty_clinical"],
+    ),
+    axis=1,
+)
+df["eval_overlap_Qwen3_8B_specialty_general"] = df.apply(
+    lambda x: evaluate_overlap_specialty(
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_8B_specialty_general"],
+    ),
+    axis=1,
+)
+df["eval_overlap_Qwen3_8B_specialty_clinical"] = df.apply(
+    lambda x: evaluate_overlap_specialty(
+        x["normalized_gt_specialty"],
+        x["normalized_Qwen3_8B_specialty_clinical"],
     ),
     axis=1,
 )
 
-df.to_csv("MIMIC-IV-Ext-Specialty-evaluation.csv", index=False)
+df.to_csv("MIMIC-IV-Ext-Specialty.csv", index=False)
 
-df = df.dropna(subset=["eval_strict_Qwen3_4B_General", "eval_strict_Qwen3_4B_Clinical"])
+df = df.dropna(
+    subset=[
+        "eval_strict_Qwen3_4B_specialty_general",
+        "eval_strict_Qwen3_4B_specialty_clinical",
+        "eval_strict_Qwen3_8B_specialty_general",
+        "eval_strict_Qwen3_8B_specialty_clinical",
+    ]
+)
 
-accuracy_strict_General = df["eval_strict_Qwen3_4B_General"].mean()
-accuracy_strict_Clinical = df["eval_strict_Qwen3_4B_Clinical"].mean()
-accuracy_overlap_General = df["eval_overlap_Qwen3_4B_General"].mean()
-accuracy_overlap_Clinical = df["eval_overlap_Qwen3_4B_Clinical"].mean()
+accuracy_strict_Qwen3_4B_specialty_general = df[
+    "eval_strict_Qwen3_4B_specialty_general"
+].mean()
+accuracy_strict_Qwen3_4B_specialty_clinical = df[
+    "eval_strict_Qwen3_4B_specialty_clinical"
+].mean()
+accuracy_strict_Qwen3_8B_specialty_general = df[
+    "eval_strict_Qwen3_8B_specialty_general"
+].mean()
+accuracy_strict_Qwen3_8B_specialty_clinical = df[
+    "eval_strict_Qwen3_8B_specialty_clinical"
+].mean()
+accuracy_overlap_Qwen3_4B_specialty_general = df[
+    "eval_overlap_Qwen3_4B_specialty_general"
+].mean()
+accuracy_overlap_Qwen3_4B_specialty_clinical = df[
+    "eval_overlap_Qwen3_4B_specialty_clinical"
+].mean()
+accuracy_overlap_Qwen3_8B_specialty_general = df[
+    "eval_overlap_Qwen3_8B_specialty_general"
+].mean()
+accuracy_overlap_Qwen3_8B_specialty_clinical = df[
+    "eval_overlap_Qwen3_8B_specialty_clinical"
+].mean()
 
 with open("specialty-results.txt", "w") as f:
-    f.write("Specialty Evaluation Results\n")
-    f.write(f"Strict Accuracy Qwen3-4B General: {accuracy_strict_General:.4f}\n")
-    f.write(f"Strict Accuracy Qwen3-4B Clinical: {accuracy_strict_Clinical:.4f}\n")
-    f.write(f"Overlap Accuracy Qwen3-4B General: {accuracy_overlap_General:.4f}\n")
-    f.write(f"Overlap Accuracy Qwen3-4B Clinical: {accuracy_overlap_Clinical:.4f}\n")
+    f.write(
+        "Specialty Evaluation Results\n"
+        f"Strict Accuracy Qwen3-4B General: {accuracy_strict_Qwen3_4B_specialty_general:.4f}\n"
+        f"Strict Accuracy Qwen3-4B Clinical: {accuracy_strict_Qwen3_4B_specialty_clinical:.4f}\n"
+        f"Overlap Accuracy Qwen3-4B General: {accuracy_overlap_Qwen3_4B_specialty_general:.4f}\n"
+        f"Overlap Accuracy Qwen3-4B Clinical: {accuracy_overlap_Qwen3_4B_specialty_clinical:.4f}\n"
+        f"Strict Accuracy Qwen3-8B General: {accuracy_strict_Qwen3_8B_specialty_general:.4f}\n"
+        f"Strict Accuracy Qwen3-8B Clinical: {accuracy_strict_Qwen3_8B_specialty_clinical:.4f}\n"
+        f"Overlap Accuracy Qwen3-8B General: {accuracy_overlap_Qwen3_8B_specialty_general:.4f}\n"
+        f"Overlap Accuracy Qwen3-8B Clinical: {accuracy_overlap_Qwen3_8B_specialty_clinical:.4f}\n"
+    )
