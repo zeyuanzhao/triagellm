@@ -4,7 +4,7 @@ data
 *debug*.txt**
 df*.csv**
 *results*.txt**
-
+*.jsonl
 
 # Created by https://www.toptal.com/developers/gitignore/api/visualstudiocode,python,jupyternotebooks,linux,macos
 # Edit at https://www.toptal.com/developers/gitignore?templates=visualstudiocode,python,jupyternotebooks,linux,macos
