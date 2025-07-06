@@ -7,6 +7,9 @@ import ast
 import json
 import sys
 from openai import OpenAI
+from judge_diagnosis import parse_evaluation
+
+client = OpenAI()
 
 
 def create_batch(df, column_name):
@@ -37,9 +40,8 @@ def create_batch(df, column_name):
     Predicted diagnosis 3: {pred_diag_3}
     """
 
-    client = OpenAI()
-
-    with open(f"judge_diagnosis_{column_name}.jsonl", "w") as f:
+    filename = f"judge_diagnosis_{column_name}.jsonl"
+    with open(filename, "w") as f:
         for row in df.itertuples(index=False):
             try:
                 real_diag = ast.literal_eval(getattr(row, "gt_diagnosis"))
@@ -47,7 +49,7 @@ def create_batch(df, column_name):
                 if len(pred_diag) != 3:
                     print(f"Incorrect predicted diagnosis: ", pred_diag)
                 entry = {
-                    "custom_id": getattr(row, "stay_id"),
+                    "custom_id": column_name + "." + str(getattr(row, "stay_id")),
                     "method": "POST",
                     "url": "/v1/responses",
                     "body": {
@@ -70,6 +72,25 @@ def create_batch(df, column_name):
 
             except Exception as e:
                 print(f"Error processing row {getattr(row, 'stay_id')}: {e}")
+    return filename
+
+
+def start_batch(filename):
+    with open(filename, "rb") as f:
+        batch_input_file = client.files.create(
+            file=f,
+            purpose="batch",
+        )
+    batch_input_file_id = batch_input_file.id
+    response = client.batches.create(
+        input_file_id=batch_input_file_id,
+        endpoint="/v1/responses",
+        completion_window="24h",
+        metadata={
+            "description": "Judging diagnoses: " + filename,
+        },
+    )
+    return response
 
 
 def create_batches():
@@ -79,20 +100,96 @@ def create_batches():
     if DEBUG_ROWS is not None:
         df = df.head(DEBUG_ROWS)
 
-    batch_Qwen3_4B_diagnosis_general = create_batch(df, "Qwen3_4B_diagnosis_general")
-    batch_Qwen3_4B_diagnosis_clinical = create_batch(df, "Qwen3_4B_diagnosis_clinical")
-    batch_Qwen3_8B_diagnosis_general = create_batch(df, "Qwen3_8B_diagnosis_general")
-    batch_Qwen3_8B_diagnosis_clinical = create_batch(df, "Qwen3_8B_diagnosis_clinical")
+    filename_Qwen3_4B_diagnosis_general = create_batch(df, "Qwen3_4B_diagnosis_general")
+    filename_Qwen3_4B_diagnosis_clinical = create_batch(
+        df, "Qwen3_4B_diagnosis_clinical"
+    )
+    filename_Qwen3_8B_diagnosis_general = create_batch(df, "Qwen3_8B_diagnosis_general")
+    filename_Qwen3_8B_diagnosis_clinical = create_batch(
+        df, "Qwen3_8B_diagnosis_clinical"
+    )
+    print("Created batch files:")
+    print(filename_Qwen3_4B_diagnosis_general)
+    print(filename_Qwen3_4B_diagnosis_clinical)
+    print(filename_Qwen3_8B_diagnosis_general)
+    print(filename_Qwen3_8B_diagnosis_clinical)
 
 
-def process_batch(batch_id):
-    pass
+def start_batches():
+    batch_Qwen3_4B_diagnosis_general = start_batch(
+        "judge_diagnosis_Qwen3_4B_diagnosis_general.jsonl"
+    )
+    batch_Qwen3_4B_diagnosis_clinical = start_batch(
+        "judge_diagnosis_Qwen3_4B_diagnosis_clinical.jsonl"
+    )
+    batch_Qwen3_8B_diagnosis_general = start_batch(
+        "judge_diagnosis_Qwen3_8B_diagnosis_general.jsonl"
+    )
+    batch_Qwen3_8B_diagnosis_clinical = start_batch(
+        "judge_diagnosis_Qwen3_8B_diagnosis_clinical.jsonl"
+    )
+
+    with open("judge_diagnosis_batches.json", "w") as f:
+        json.dump(
+            {
+                "Qwen3_4B_diagnosis_general": batch_Qwen3_4B_diagnosis_general.to_json(),
+                "Qwen3_4B_diagnosis_clinical": batch_Qwen3_4B_diagnosis_clinical.to_json(),
+                "Qwen3_8B_diagnosis_general": batch_Qwen3_8B_diagnosis_general.to_json(),
+                "Qwen3_8B_diagnosis_clinical": batch_Qwen3_8B_diagnosis_clinical.to_json(),
+            },
+            f,
+            indent=2,
+        )
+
+
+def process_batches():
+    with open("judge_diagnosis_batches.json", "r") as f:
+        batches = json.load(f)
+    for name, batch in batches.items():
+        batch = json.loads(batch)
+        print(f"Processing batch: {name}")
+        batch_id = batch["id"]
+        response = client.batches.retrieve(batch_id)
+        batches[name] = response.to_json()
+        if response.status != "completed":
+            print(f"Batch {name} is not completed yet. Status: {response.status}")
+            continue
+        print(f"Batch {name} completed. Processing results...")
+        output_file_id = response.output_file_id
+        if output_file_id is None:
+            print(f"No output file for batch {name}.")
+            continue
+        output_file = client.files.content(output_file_id).text
+        output_filename = f"output_{name}.jsonl"
+        with open(output_filename, "w") as f:
+            f.write(output_file)
+        print(f"Results saved to {output_filename}")
+    with open("judge_diagnosis_batches.json", "w") as f:
+        json.dump(batches, f, indent=2)
+
+
+def merge_data(filename):
+    results = pd.read_json(filename, lines=True)
+    df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
+    for result in results.itertuples(index=False):
+        column_name = "judge_GPT41_" + str(result.custom_id).split(".")[0]
+        stay_id = int(str(result.custom_id).split(".")[1])
+        output = result.response["body"]["output"][0]["content"][0]["text"] # type: ignore
+        parsed_output = str(parse_evaluation(output))
+        df.loc[df["stay_id"] == stay_id, column_name] = parsed_output
+    df.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)
 
 
 if __name__ == "__main__":
-    method = sys.argv[1] if len(sys.argv) > 1 else "create_batch"
-    if method == "create_batch":
+    method = sys.argv[1] if len(sys.argv) > 1 else "create_batches"
+    if method == "create_batches":
         create_batches()
-    elif method == "process_batch":
-        batch_id = int(sys.argv[2])
-        process_batch(batch_id)
+    elif method == "start_batches":
+        start_batches()
+    elif method == "process_batches":
+        process_batches()
+    elif method == "merge_data":
+        if len(sys.argv) < 3:
+            print("Please provide the filename to merge data.")
+            sys.exit(1)
+        merge_data(sys.argv[2])

@@ -5,6 +5,7 @@ data
 df*.csv**
 *results*.txt**
 *.jsonl
+*batches*.json
 
 # Created by https://www.toptal.com/developers/gitignore/api/visualstudiocode,python,jupyternotebooks,linux,macos
 # Edit at https://www.toptal.com/developers/gitignore?templates=visualstudiocode,python,jupyternotebooks,linux,macos
