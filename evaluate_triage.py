@@ -86,7 +86,7 @@ sigma_Qwen3_4B_clinical = df["difference_Qwen3_4B_triage_clinical"].std()
 sigma_Qwen3_8B_general = df["difference_Qwen3_8B_triage_general"].std()
 sigma_Qwen3_8B_clinical = df["difference_Qwen3_8B_triage_clinical"].std()
 
-with open("triage-results.txt", "w") as f:
+with open("results-triage.txt", "w") as f:
     f.write(
         "Triage Evaluation Results\n"
         "(Difference = Prediction - Ground Truth)\n"

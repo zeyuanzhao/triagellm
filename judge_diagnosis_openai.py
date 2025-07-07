@@ -120,9 +120,9 @@ def start_batches():
     # batch_Qwen3_4B_diagnosis_general = start_batch(
     #     "judge_diagnosis_Qwen3_4B_diagnosis_general.jsonl"
     # )
-    batch_Qwen3_4B_diagnosis_clinical = start_batch(
-        "judge_diagnosis_Qwen3_4B_diagnosis_clinical.jsonl"
-    )
+    # batch_Qwen3_4B_diagnosis_clinical = start_batch(
+    #     "judge_diagnosis_Qwen3_4B_diagnosis_clinical.jsonl"
+    # )
     # batch_Qwen3_8B_diagnosis_general = start_batch(
     #     "judge_diagnosis_Qwen3_8B_diagnosis_general.jsonl"
     # )
@@ -131,7 +131,7 @@ def start_batches():
     )
 
     batch_Qwen3_4B_diagnosis_general = None
-    # batch_Qwen3_4B_diagnosis_clinical = None
+    batch_Qwen3_4B_diagnosis_clinical = None
     batch_Qwen3_8B_diagnosis_general = None
     # batch_Qwen3_8B_diagnosis_clinical = None
 
@@ -176,7 +176,7 @@ def process_batches(download=False):
         batch_id = batch["id"]
         response = client.batches.retrieve(batch_id)
         batches[name] = response.to_json()
-        print(f"Batch {name}. Status: {response.status}")
+        print(f"Batch {name}. Status: {response.status}. Completed: {response.request_counts.completed} / {response.request_counts.total}") # type: ignore
         if response.status != "completed" or download == False:
             continue
         print(f"Batch {name} completed. Processing results...")
@@ -185,7 +185,7 @@ def process_batches(download=False):
             print(f"No output file for batch {name}.")
             continue
         output_file = client.files.content(output_file_id).text
-        output_filename = f"output_{name}.jsonl"
+        output_filename = f"judge_diagnosis_output_{name}.jsonl"
         with open(output_filename, "w") as f:
             f.write(output_file)
         print(f"Results saved to {output_filename}")

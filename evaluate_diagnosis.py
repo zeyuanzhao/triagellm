@@ -114,7 +114,7 @@ overlap_accuracy_Qwen3_8B_diagnosis_clinical = df[
     "eval_overlap_Qwen3_8B_diagnosis_clinical"
 ].mean()
 
-with open("diagnosis-results.txt", "w") as f:
+with open("results-diagnosis.txt", "w") as f:
     f.write(
         f"""Diagnosis Evaluation Results
 Strict Accuracy Qwen3-4B General: {strict_accuracy_Qwen3_4B_diagnosis_general:.4f}
