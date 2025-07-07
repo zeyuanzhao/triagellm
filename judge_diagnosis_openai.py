@@ -2,6 +2,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from datetime import datetime
 import pandas as pd
 import ast
 import json
@@ -116,33 +117,57 @@ def create_batches():
 
 
 def start_batches():
-    batch_Qwen3_4B_diagnosis_general = start_batch(
-        "judge_diagnosis_Qwen3_4B_diagnosis_general.jsonl"
-    )
+    # batch_Qwen3_4B_diagnosis_general = start_batch(
+    #     "judge_diagnosis_Qwen3_4B_diagnosis_general.jsonl"
+    # )
     batch_Qwen3_4B_diagnosis_clinical = start_batch(
         "judge_diagnosis_Qwen3_4B_diagnosis_clinical.jsonl"
     )
-    batch_Qwen3_8B_diagnosis_general = start_batch(
-        "judge_diagnosis_Qwen3_8B_diagnosis_general.jsonl"
-    )
+    # batch_Qwen3_8B_diagnosis_general = start_batch(
+    #     "judge_diagnosis_Qwen3_8B_diagnosis_general.jsonl"
+    # )
     batch_Qwen3_8B_diagnosis_clinical = start_batch(
         "judge_diagnosis_Qwen3_8B_diagnosis_clinical.jsonl"
     )
 
-    with open("judge_diagnosis_batches.json", "w") as f:
+    batch_Qwen3_4B_diagnosis_general = None
+    # batch_Qwen3_4B_diagnosis_clinical = None
+    batch_Qwen3_8B_diagnosis_general = None
+    # batch_Qwen3_8B_diagnosis_clinical = None
+
+    with open("judge_diagnosis_batches.json", "r+") as f:
+        existing_data = json.load(f)
+        f.seek(0)
         json.dump(
             {
-                "Qwen3_4B_diagnosis_general": batch_Qwen3_4B_diagnosis_general.to_json(),
-                "Qwen3_4B_diagnosis_clinical": batch_Qwen3_4B_diagnosis_clinical.to_json(),
-                "Qwen3_8B_diagnosis_general": batch_Qwen3_8B_diagnosis_general.to_json(),
-                "Qwen3_8B_diagnosis_clinical": batch_Qwen3_8B_diagnosis_clinical.to_json(),
+                "Qwen3_4B_diagnosis_general": (
+                    batch_Qwen3_4B_diagnosis_general.to_json()
+                    if batch_Qwen3_4B_diagnosis_general
+                    else existing_data.get("Qwen3_4B_diagnosis_general", "{}")
+                ),
+                "Qwen3_4B_diagnosis_clinical": (
+                    batch_Qwen3_4B_diagnosis_clinical.to_json()
+                    if batch_Qwen3_4B_diagnosis_clinical
+                    else existing_data.get("Qwen3_4B_diagnosis_clinical", "{}")
+                ),
+                "Qwen3_8B_diagnosis_general": (
+                    batch_Qwen3_8B_diagnosis_general.to_json()
+                    if batch_Qwen3_8B_diagnosis_general
+                    else existing_data.get("Qwen3_8B_diagnosis_general", "{}")
+                ),
+                "Qwen3_8B_diagnosis_clinical": (
+                    batch_Qwen3_8B_diagnosis_clinical.to_json()
+                    if batch_Qwen3_8B_diagnosis_clinical
+                    else existing_data.get("Qwen3_8B_diagnosis_clinical", "{}")
+                ),
             },
             f,
             indent=2,
         )
+        f.truncate()
 
 
-def process_batches():
+def process_batches(download=False):
     with open("judge_diagnosis_batches.json", "r") as f:
         batches = json.load(f)
     for name, batch in batches.items():
@@ -151,8 +176,8 @@ def process_batches():
         batch_id = batch["id"]
         response = client.batches.retrieve(batch_id)
         batches[name] = response.to_json()
-        if response.status != "completed":
-            print(f"Batch {name} is not completed yet. Status: {response.status}")
+        print(f"Batch {name}. Status: {response.status}")
+        if response.status != "completed" or download == False:
             continue
         print(f"Batch {name} completed. Processing results...")
         output_file_id = response.output_file_id
@@ -174,10 +199,29 @@ def merge_data(filename):
     for result in results.itertuples(index=False):
         column_name = "judge_GPT41_" + str(result.custom_id).split(".")[0]
         stay_id = int(str(result.custom_id).split(".")[1])
-        output = result.response["body"]["output"][0]["content"][0]["text"] # type: ignore
+        output = result.response["body"]["output"][0]["content"][0]["text"]  # type: ignore
         parsed_output = str(parse_evaluation(output))
         df.loc[df["stay_id"] == stay_id, column_name] = parsed_output
     df.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)
+
+
+def cancel_batch(batch_id):
+    try:
+        response = client.batches.cancel(batch_id)
+        print(f"Batch {batch_id} cancelled successfully.")
+    except Exception as e:
+        print(f"Error cancelling batch {batch_id}: {e}")
+
+
+def list_batches():
+    try:
+        batches = client.batches.list()
+        for batch in batches.data:
+            print(
+                f"Batch ID: {batch.id}, Status: {batch.status}, Started: {datetime.utcfromtimestamp(batch.created_at)}, Completed: {datetime.utcfromtimestamp(batch.completed_at) if batch.completed_at else 'N/A'}"
+            )
+    except Exception as e:
+        print(f"Error listing batches: {e}")
 
 
 if __name__ == "__main__":
@@ -187,9 +231,19 @@ if __name__ == "__main__":
     elif method == "start_batches":
         start_batches()
     elif method == "process_batches":
-        process_batches()
+        download = False
+        if len(sys.argv) > 2 and sys.argv[2] == "--download":
+            download = True
+        process_batches(download=download)
     elif method == "merge_data":
         if len(sys.argv) < 3:
             print("Please provide the filename to merge data.")
             sys.exit(1)
         merge_data(sys.argv[2])
+    elif method == "cancel_batch":
+        if len(sys.argv) < 3:
+            print("Please provide the batch ID to cancel.")
+            sys.exit(1)
+        cancel_batch(sys.argv[2])
+    elif method == "list_batches":
+        list_batches()
