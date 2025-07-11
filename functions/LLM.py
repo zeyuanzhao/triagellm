@@ -84,7 +84,9 @@ def generate_responses(
     # Generate responses using dynamically packed batches
     results = []
     start_time = time.time()
-    print("Start time: ", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(start_time)))
+    print(
+        "Start time: ", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(start_time))
+    )
     for batch in tqdm(batches, desc="Generating responses"):
         batch_start = time.time()
         batch_results = generator(

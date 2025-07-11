@@ -1,5 +1,7 @@
 from dotenv import load_dotenv
 
+from functions.RAG import SentenceTransformerEF
+
 load_dotenv()
 
 import os
@@ -7,8 +9,6 @@ import pandas as pd
 import chromadb
 import chromadb.utils.embedding_functions as embedding_functions
 from datasets import load_dataset, IterableDataset
-from sentence_transformers import SentenceTransformer
-from chromadb.utils.embedding_functions import EmbeddingFunction
 from concurrent.futures import ThreadPoolExecutor
 
 N_SAMPLES = 5000000
@@ -17,16 +17,6 @@ BUFFER_SIZE = 250000
 SEED = 42
 DEVICE = "cuda"
 EMBEDDING_MODEL = "abhinand/MedEmbed-small-v0.1"
-
-
-class SentenceTransformerEF(EmbeddingFunction):
-    def __init__(self):
-        self.model = SentenceTransformer(EMBEDDING_MODEL)
-
-    def __call__(self, texts):
-        return self.model.encode(
-            texts, convert_to_numpy=True, batch_size=64  # type: ignore
-        )
 
 
 def unpack(batch):
@@ -43,7 +33,7 @@ if __name__ == "__main__":
     )
 
     dataset = load_dataset("z1az/pubmed", streaming=True, split="train")
-    batched_dataset = dataset.batch(batch_size=BATCH_SIZE).shuffle(buffer_size=BUFFER_SIZE, seed=SEED)  # type: ignore
+    batched_dataset = dataset.batch(batch_size=BATCH_SIZE)  # type: ignore
 
     decay = 1.035
     years = list(range(1970, 2025))
@@ -66,6 +56,9 @@ if __name__ == "__main__":
         ids = []
         texts = []
         metadatas = []
+
+        empty_abstracts = 0
+        years_maxed = set()
         for sample in batch:
             if total_samples >= N_SAMPLES:
                 break
@@ -77,6 +70,7 @@ if __name__ == "__main__":
                 abstract = article.get("Abstract", {}).get("AbstractText", "")
 
                 if abstract == "" or abstract is None:
+                    empty_abstracts += 1
                     continue
 
                 raw_authors = article.get("AuthorList", [])
@@ -92,9 +86,10 @@ if __name__ == "__main__":
 
                 year = raw_date_completed.get("Year", 0)
                 if year not in years:
-                    print(f"Year not in range: {year}")
+                    print(f"Year not in range for article {pmid}: {year}")
                     continue
                 if total_samples_per_year[year] >= max_per_year[year]:
+                    years_maxed.add(year)
                     continue
 
                 mesh_terms = ", ".join(raw_mesh_terms)
@@ -125,26 +120,42 @@ if __name__ == "__main__":
 
                 total_samples += 1
                 total_samples_per_year[year] += 1
+
+                if total_samples_per_year[year] >= max_per_year[year]:
+                    print(
+                        f"Reached max samples for year {year}: {total_samples_per_year[year]} samples."
+                    )
             except Exception as e:
                 print("Error processing sample:", sample)
                 print("Error details:", e)
                 continue
         try:
+            print(
+                f"Processed batch with {len(texts)} texts and {empty_abstracts} empty abstracts. Years maxed: {[f'{y} ({total_samples_per_year[y]})' for y in years_maxed]}.",
+                end=" ",
+            )
             if future:
                 future.result()  # Wait for previous insert to complete
 
             # Submit this batch insert to run in background
-            future = executor.submit(
-                collection.add,
-                documents=texts,
-                metadatas=metadatas,
-                ids=ids,
-            )
-            print(f"Submitted {len(texts)} documents to background insertion. Total so far: {total_samples} samples.")
+            if texts:
+                future = executor.submit(
+                    collection.add,
+                    documents=texts,
+                    metadatas=metadatas,
+                    ids=ids,
+                )
+                print(
+                    f"Submitted {len(texts)} documents to background insertion. Total so far: {total_samples} samples.", end=""
+                )
+            print("")
+
         except Exception as e:
             print("Error submitting documents to collection:", e)
 
     # Final wait to make sure last batch completes
     if future:
         future.result()
-        print(f"Final background insert completed. Collection now has {collection.count()} documents.")
+        print(
+            f"Final background insert completed. Collection now has {collection.count()} documents."
+        )

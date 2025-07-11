@@ -3,6 +3,10 @@
 # Import libraries
 import pandas as pd
 from functions.LLM import generate_responses, separate_thinking
+import argparse
+import chromadb
+import chromadb.utils.embedding_functions as embedding_functions
+from functions.RAG import SentenceTransformerEF
 
 # Settings
 DEVICE_MAP = {"": "cuda:0"}
@@ -57,53 +61,102 @@ messages = df.apply(
 # Store original subset for consistent row alignment
 original_subset = df.copy()
 
+# Argument parser to specify which models to run
+parser = argparse.ArgumentParser()
+parser.add_argument('--4b', action='store_true')
+parser.add_argument('--8b', action='store_true')
+parser.add_argument('--rag', action='store_true')
+args = parser.parse_args()
+if not any([args.__dict__['4b'], args.__dict__['8b'], args.__dict__['rag']]):
+    run_4b = True
+    run_8b = True
+    run_rag_8b = True
+else:
+    run_4b = args.__dict__['4b']
+    run_8b = args.__dict__['8b']
+    run_rag_8b = args.__dict__['rag']
+
 # Generate responses and separate thinking from output for Qwen3-4B
-print("Starting Qwen3-4B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
-thinking_contents_4b, output_contents_4b = separate_thinking(results)
+if run_4b:
+    print("Starting Qwen3-4B model inference")
+    results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
+    thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
-# Save Qwen3-4B results immediately
-original_subset["Qwen3_4B_triage_general"] = pd.Series(output_contents_4b)
-full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
-full_df = full_df.merge(
-    original_subset[["stay_id", "Qwen3_4B_triage_general"]], on="stay_id", how="left"
-)
+    # Save Qwen3-4B results immediately
+    original_subset["Qwen3_4B_triage_general"] = pd.Series(output_contents_4b)
+    full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+    full_df = full_df.merge(
+        original_subset[["stay_id", "Qwen3_4B_triage_general"]], on="stay_id", how="left"
+    )
 
-# Update thinking dataframe with 4B results
-thinking_4b_data = pd.DataFrame(
-    {
-        "stay_id": original_subset["stay_id"],
-        "Qwen3_4B_triage_general": pd.Series(output_contents_4b),
-        "Qwen3_4B_triage_general_thinking": pd.Series(thinking_contents_4b),
-    }
-)
-thinking_df = thinking_df.merge(thinking_4b_data, on="stay_id", how="outer")
+    # Update thinking dataframe with 4B results
+    thinking_4b_data = pd.DataFrame(
+        {
+            "stay_id": original_subset["stay_id"],
+            "Qwen3_4B_triage_general": pd.Series(output_contents_4b),
+            "Qwen3_4B_triage_general_thinking": pd.Series(thinking_contents_4b),
+        }
+    )
+    thinking_df = thinking_df.merge(thinking_4b_data, on="stay_id", how="outer")
 
-# Save intermediate results
-full_df.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
-thinking_df.to_csv("df_triage_general.csv", index=False)
+    # Save intermediate results
+    full_df.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
+    thinking_df.to_csv("df_triage_general.csv", index=False)
 
 # Generate responses and separate thinking from output for Qwen3-8B
-print("Starting Qwen3-8B model inference")
-results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
-thinking_contents_8b, output_contents_8b = separate_thinking(results)
-
-# Save Qwen3-8B results
-original_subset["Qwen3_8B_triage_general"] = pd.Series(output_contents_8b)
-full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
-full_df = full_df.merge(
-    original_subset[["stay_id", "Qwen3_8B_triage_general"]], on="stay_id", how="left"
-)
-
-# Update thinking dataframe with 8B results
-thinking_8b_data = pd.DataFrame(
-    {
-        "stay_id": original_subset["stay_id"],
-        "Qwen3_8B_triage_general": pd.Series(output_contents_8b),
-        "Qwen3_8B_triage_general_thinking": pd.Series(thinking_contents_8b),
-    }
-)
-thinking_df = thinking_df.merge(thinking_8b_data, on="stay_id", how="outer")
+if run_8b:
+    print("Starting Qwen3-8B model inference")
+    results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    thinking_contents_8b, output_contents_8b = separate_thinking(results)
+    original_subset["Qwen3_8B_triage_general"] = pd.Series(output_contents_8b)
+    full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+    full_df = full_df.merge(
+        original_subset[["stay_id", "Qwen3_8B_triage_general"]], on="stay_id", how="left"
+    )
+    thinking_8b_data = pd.DataFrame(
+        {
+            "stay_id": original_subset["stay_id"],
+            "Qwen3_8B_triage_general": pd.Series(output_contents_8b),
+            "Qwen3_8B_triage_general_thinking": pd.Series(thinking_contents_8b),
+        }
+    )
+    thinking_df = thinking_df.merge(thinking_8b_data, on="stay_id", how="outer")
+if run_rag_8b:
+    print("Starting RAG Qwen3-8B model inference")
+    client = chromadb.PersistentClient(path="rag_data/chroma_db")
+    ef = SentenceTransformerEF()
+    collection = client.get_or_create_collection(
+        name="rag", embedding_function=ef  # type: ignore[arg-type]
+    )
+    messages_rag = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(hpi=x["HPI"], patient_info=x["patient_info"]) + "\n====\nAdditional context:\n" + "\n\n".join(
+                    (collection.query(
+                        query_texts=[f"{x['HPI']}\n{x['patient_info']}"]
+                    ).get("documents", [[""]]) or [[""]])[0]
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
+    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results_rag)
+    original_subset["rag_Qwen3_8B_triage_general"] = pd.Series(output_contents_rag_8b)
+    full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+    full_df = full_df.merge(
+        original_subset[["stay_id", "rag_Qwen3_8B_triage_general"]], on="stay_id", how="left"
+    )
+    thinking_rag_8b_data = pd.DataFrame(
+        {
+            "stay_id": original_subset["stay_id"],
+            "rag_Qwen3_8B_triage_general": pd.Series(output_contents_rag_8b),
+            "rag_Qwen3_8B_triage_general_thinking": pd.Series(thinking_contents_rag_8b),
+        }
+    )
+    thinking_df = thinking_df.merge(thinking_rag_8b_data, on="stay_id", how="outer")
 
 # Save final results
 full_df.to_csv("MIMIC-IV-Ext-Triage.csv", index=False)
