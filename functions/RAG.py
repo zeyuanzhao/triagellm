@@ -1,13 +1,10 @@
-from build_embeddings import EMBEDDING_MODEL
-
-
 from chromadb.utils.embedding_functions import EmbeddingFunction
 from sentence_transformers import SentenceTransformer
 
 
 class SentenceTransformerEF(EmbeddingFunction):
-    def __init__(self):
-        self.model = SentenceTransformer(EMBEDDING_MODEL)
+    def __init__(self, embedding_model="abhinand/MedEmbed-small-v0.1"):
+        self.model = SentenceTransformer(embedding_model)
 
     def __call__(self, texts):
         return self.model.encode(

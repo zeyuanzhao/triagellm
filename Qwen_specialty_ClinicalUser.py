@@ -47,21 +47,6 @@ Personal information:
 ====
 Initial vitals:
 {initial_vitals}."""
-messages = df.apply(
-    lambda x: [
-        {"role": "system", "content": system_prompt},
-        {
-            "role": "user",
-            "content": user_prompt.format(
-                hpi=x["HPI"],
-                patient_info=x["patient_info"],
-                initial_vitals=x["initial_vitals"],
-            ),
-        },
-    ],
-    axis=1,
-).to_list()
-
 # Store original subset for consistent row alignment
 original_subset = df.copy()
 
@@ -82,9 +67,23 @@ else:
 
 # Generate responses and separate thinking from output for Qwen3-4B
 if run_4b:
+    messages_4b = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                    initial_vitals=x["initial_vitals"],
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
     print("Starting Qwen3-4B model inference")
     results = generate_responses(
-        messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP, batch_size=28
+        messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP, batch_size=28
     )
     thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
@@ -113,9 +112,23 @@ if run_4b:
 
 # Generate responses and separate thinking from output for Qwen3-8B
 if run_8b:
+    messages_8b = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                    initial_vitals=x["initial_vitals"],
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
     print("Starting Qwen3-8B model inference")
     results = generate_responses(
-        messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=28
+        messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=28
     )
     thinking_contents_8b, output_contents_8b = separate_thinking(results)
     original_subset = df.copy()

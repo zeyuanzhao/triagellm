@@ -76,16 +76,15 @@ if run_4b:
             {
                 "role": "user",
                 "content": user_prompt.format(
-                    hpi=x["HPI"], patient_info=x["patient_info"]
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
                 ),
             },
         ],
         axis=1,
     ).to_list()
     print("Starting Qwen3-4B model inference")
-    results = generate_responses(
-        messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP
-    )
+    results = generate_responses(messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
     thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
     # Save Qwen3-4B results immediately
@@ -119,16 +118,15 @@ if run_8b:
             {
                 "role": "user",
                 "content": user_prompt.format(
-                    hpi=x["HPI"], patient_info=x["patient_info"]
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
                 ),
             },
         ],
         axis=1,
     ).to_list()
     print("Starting Qwen3-8B model inference")
-    results = generate_responses(
-        messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP
-    )
+    results = generate_responses(messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
     thinking_contents_8b, output_contents_8b = separate_thinking(results)
     original_subset["Qwen3_8B_diagnosis_general"] = pd.Series(output_contents_8b)
     full_df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
@@ -147,38 +145,30 @@ if run_8b:
     thinking_df = thinking_df.merge(thinking_8b_data, on="stay_id", how="outer")
 if run_rag_8b:
     print("Starting RAG Qwen3-8B model inference")
-
     client = chromadb.PersistentClient(path="rag_data/chroma_db")
     ef = SentenceTransformerEF()
     collection = client.get_or_create_collection(
         name="rag", embedding_function=ef  # type: ignore[arg-type]
     )
-
-    messages = df.apply(
+    messages_rag = df.apply(
         lambda x: [
             {"role": "system", "content": system_prompt},
             {
                 "role": "user",
                 "content": user_prompt.format(
-                    hpi=x["HPI"], patient_info=x["patient_info"]
-                )
-                + context_prompt.format(
-                    context="\n\n".join(
-                        (
-                            collection.query(
-                                query_texts=[f"{x['HPI']}\n{x['patient_info']}"]
-                            ).get("documents", [[""]])
-                            or [[""]]
-                        )[0]
-                    )
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"]
+                ) + "\n====\nAdditional context:\n" + "\n\n".join(
+                    (collection.query(
+                        query_texts=[f"{x['HPI']}\n{x['patient_info']}"]
+                    ).get("documents", [[""]]) or [[""]])[0]
                 ),
             },
         ],
         axis=1,
     ).to_list()
-
-    results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
-    thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results)
+    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results_rag)
     original_subset["rag_Qwen3_8B_diagnosis_general"] = pd.Series(output_contents_rag_8b)
     full_df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
     full_df = full_df.merge(

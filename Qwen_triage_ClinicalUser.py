@@ -50,21 +50,6 @@ Personal information:
 ====
 Initial vitals:
 {initial_vitals}."""
-messages = df.apply(
-    lambda x: [
-        {"role": "system", "content": system_prompt},
-        {
-            "role": "user",
-            "content": user_prompt.format(
-                hpi=x["HPI"],
-                patient_info=x["patient_info"],
-                initial_vitals=x["initial_vitals"],
-            ),
-        },
-    ],
-    axis=1,
-).to_list()
-
 # Store original subset for consistent row alignment
 original_subset = df.copy()
 
@@ -85,8 +70,22 @@ else:
 
 # Generate responses and separate thinking from output for Qwen3-4B
 if run_4b:
+    messages_4b = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                    initial_vitals=x.get("initial_vitals", ""),
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
     print("Starting Qwen3-4B model inference")
-    results = generate_responses(messages, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
+    results = generate_responses(messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
     thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
     # Save Qwen3-4B results immediately
@@ -112,8 +111,22 @@ if run_4b:
 
 # Generate responses and separate thinking from output for Qwen3-8B
 if run_8b:
+    messages_8b = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                    initial_vitals=x.get("initial_vitals", ""),
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
     print("Starting Qwen3-8B model inference")
-    results = generate_responses(messages, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    results = generate_responses(messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
     thinking_contents_8b, output_contents_8b = separate_thinking(results)
     original_subset = df.copy()
     original_subset["Qwen3_8B_triage_clinical"] = pd.Series(output_contents_8b)
@@ -146,10 +159,10 @@ if run_rag_8b:
                 "content": user_prompt.format(
                     hpi=x["HPI"],
                     patient_info=x["patient_info"],
-                    initial_vitals=x["initial_vitals"]
+                    initial_vitals=x.get("initial_vitals", "")
                 ) + "\n====\nAdditional context:\n" + "\n\n".join(
                     (collection.query(
-                        query_texts=[f"{x['HPI']}\n{x['patient_info']}\n{x['initial_vitals']}"]
+                        query_texts=[f"{x['HPI']}\n{x['patient_info']}\n{x.get('initial_vitals', '')}"]
                     ).get("documents", [[""]]) or [[""]])[0]
                 ),
             },

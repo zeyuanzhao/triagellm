@@ -26,7 +26,7 @@ def unpack(batch):
 if __name__ == "__main__":
 
     client = chromadb.PersistentClient(path="rag_data/chroma_db")
-    ef = SentenceTransformerEF()
+    ef = SentenceTransformerEF(embedding_model=EMBEDDING_MODEL)
 
     collection = client.get_or_create_collection(
         name="rag", embedding_function=ef  # type: ignore[arg-type]
