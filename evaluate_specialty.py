@@ -332,4 +332,8 @@ with open("results-specialty.txt", "w") as f:
         f"Strict Accuracy Qwen3-8B Clinical: {accuracy_strict_Qwen3_8B_specialty_clinical:.4f}\n"
         f"Overlap Accuracy Qwen3-8B General: {accuracy_overlap_Qwen3_8B_specialty_general:.4f}\n"
         f"Overlap Accuracy Qwen3-8B Clinical: {accuracy_overlap_Qwen3_8B_specialty_clinical:.4f}\n"
+        f"Strict Accuracy RAG Qwen3-8B General: {accuracy_strict_rag_Qwen3_8B_specialty_general:.4f}\n"
+        f"Strict Accuracy RAG Qwen3-8B Clinical: {accuracy_strict_rag_Qwen3_8B_specialty_clinical:.4f}\n"
+        f"Overlap Accuracy RAG Qwen3-8B General: {accuracy_overlap_rag_Qwen3_8B_specialty_general:.4f}\n"
+        f"Overlap Accuracy RAG Qwen3-8B Clinical: {accuracy_overlap_rag_Qwen3_8B_specialty_clinical:.4f}\n"
     )

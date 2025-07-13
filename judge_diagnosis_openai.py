@@ -109,11 +109,19 @@ def create_batches():
     filename_Qwen3_8B_diagnosis_clinical = create_batch(
         df, "Qwen3_8B_diagnosis_clinical"
     )
+    filename_rag_Qwen3_8B_diagnosis_general = create_batch(
+        df, "rag_Qwen3_8B_diagnosis_general"
+    )
+    filename_rag_Qwen3_8B_diagnosis_clinical = create_batch(
+        df, "rag_Qwen3_8B_diagnosis_clinical"
+    )
     print("Created batch files:")
     print(filename_Qwen3_4B_diagnosis_general)
     print(filename_Qwen3_4B_diagnosis_clinical)
     print(filename_Qwen3_8B_diagnosis_general)
     print(filename_Qwen3_8B_diagnosis_clinical)
+    print(filename_rag_Qwen3_8B_diagnosis_general)
+    print(filename_rag_Qwen3_8B_diagnosis_clinical)
 
 
 def start_batches():
@@ -126,14 +134,22 @@ def start_batches():
     # batch_Qwen3_8B_diagnosis_general = start_batch(
     #     "judge_diagnosis_Qwen3_8B_diagnosis_general.jsonl"
     # )
-    batch_Qwen3_8B_diagnosis_clinical = start_batch(
-        "judge_diagnosis_Qwen3_8B_diagnosis_clinical.jsonl"
+    # batch_Qwen3_8B_diagnosis_clinical = start_batch(
+    #     "judge_diagnosis_Qwen3_8B_diagnosis_clinical.jsonl"
+    # )
+    # batch_rag_Qwen3_8B_diagnosis_general = start_batch(
+    #     "judge_diagnosis_rag_Qwen3_8B_diagnosis_general.jsonl"
+    # )
+    batch_rag_Qwen3_8B_diagnosis_clinical = start_batch(
+        "judge_diagnosis_rag_Qwen3_8B_diagnosis_clinical.jsonl"
     )
 
     batch_Qwen3_4B_diagnosis_general = None
     batch_Qwen3_4B_diagnosis_clinical = None
     batch_Qwen3_8B_diagnosis_general = None
-    # batch_Qwen3_8B_diagnosis_clinical = None
+    batch_Qwen3_8B_diagnosis_clinical = None
+    batch_rag_Qwen3_8B_diagnosis_general = None
+    # batch_rag_Qwen3_8B_diagnosis_clinical = None
 
     with open("judge_diagnosis_batches.json", "r+") as f:
         existing_data = json.load(f)
@@ -159,6 +175,16 @@ def start_batches():
                     batch_Qwen3_8B_diagnosis_clinical.to_json()
                     if batch_Qwen3_8B_diagnosis_clinical
                     else existing_data.get("Qwen3_8B_diagnosis_clinical", "{}")
+                ),
+                "rag_Qwen3_8B_diagnosis_general": (
+                    batch_rag_Qwen3_8B_diagnosis_general.to_json()
+                    if batch_rag_Qwen3_8B_diagnosis_general
+                    else existing_data.get("rag_Qwen3_8B_diagnosis_general", "{}")
+                ),
+                "rag_Qwen3_8B_diagnosis_clinical": (
+                    batch_rag_Qwen3_8B_diagnosis_clinical.to_json()
+                    if batch_rag_Qwen3_8B_diagnosis_clinical
+                    else existing_data.get("rag_Qwen3_8B_diagnosis_clinical", "{}")
                 ),
             },
             f,

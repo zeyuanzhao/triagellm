@@ -136,10 +136,12 @@ def save_results(column_name, thinking_contents, output_contents):
 if __name__ == "__main__":
     # Define the columns and their corresponding GPU assignments
     judge_tasks = [
-        ("Qwen3_4B_diagnosis_general", 0),
-        ("Qwen3_4B_diagnosis_clinical", 1),
-        ("Qwen3_8B_diagnosis_general", 2),
-        ("Qwen3_8B_diagnosis_clinical", 3),
+        # ("Qwen3_4B_diagnosis_general", 0),
+        # ("Qwen3_4B_diagnosis_clinical", 1),
+        # ("Qwen3_8B_diagnosis_general", 2),
+        # ("Qwen3_8B_diagnosis_clinical", 3),
+        ("rag_Qwen3_8B_diagnosis_general", 4),
+        ("rag_Qwen3_8B_diagnosis_clinical", 5),
     ]
     
     # Use multiprocessing to run judges in parallel
