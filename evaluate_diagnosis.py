@@ -35,6 +35,12 @@ df["judge_Qwen3_8B_diagnosis_general"] = df["judge_Qwen3_8B_diagnosis_general"].
 df["judge_Qwen3_8B_diagnosis_clinical"] = df["judge_Qwen3_8B_diagnosis_clinical"].apply(
     convert_list
 )
+df["judge_rag_Qwen3_8B_diagnosis_general"] = df[
+    "judge_rag_Qwen3_8B_diagnosis_general"
+].apply(convert_list)
+df["judge_rag_Qwen3_8B_diagnosis_clinical"] = df[
+    "judge_rag_Qwen3_8B_diagnosis_clinical"
+].apply(convert_list)
 
 df["gt_specialty"] = specialties.apply(convert_list)
 
@@ -66,6 +72,20 @@ df["eval_strict_Qwen3_8B_diagnosis_clinical"] = df.apply(
     ),
     axis=1,
 )
+df["eval_strict_rag_Qwen3_8B_diagnosis_general"] = df.apply(
+    lambda x: evaluate_strict_diagnosis(
+        x["judge_rag_Qwen3_8B_diagnosis_general"],
+        len([d for d in x["gt_specialty"] if d != "NO ANSWER"]),
+    ),
+    axis=1,
+)
+df["eval_strict_rag_Qwen3_8B_diagnosis_clinical"] = df.apply(
+    lambda x: evaluate_strict_diagnosis(
+        x["judge_rag_Qwen3_8B_diagnosis_clinical"],
+        len([d for d in x["gt_specialty"] if d != "NO ANSWER"]),
+    ),
+    axis=1,
+)
 df["eval_overlap_Qwen3_4B_diagnosis_general"] = df.apply(
     lambda x: evaluate_overlap_diagnosis(x["judge_Qwen3_4B_diagnosis_general"]), axis=1
 )
@@ -78,6 +98,14 @@ df["eval_overlap_Qwen3_8B_diagnosis_general"] = df.apply(
 df["eval_overlap_Qwen3_8B_diagnosis_clinical"] = df.apply(
     lambda x: evaluate_overlap_diagnosis(x["judge_Qwen3_8B_diagnosis_clinical"]), axis=1
 )
+df["eval_overlap_rag_Qwen3_8B_diagnosis_general"] = df.apply(
+    lambda x: evaluate_overlap_diagnosis(x["judge_rag_Qwen3_8B_diagnosis_general"]),
+    axis=1,
+)
+df["eval_overlap_rag_Qwen3_8B_diagnosis_clinical"] = df.apply(
+    lambda x: evaluate_overlap_diagnosis(x["judge_rag_Qwen3_8B_diagnosis_clinical"]),
+    axis=1,
+)
 
 df.to_csv("MIMIC-IV-Ext-Diagnosis.csv", index=False)
 df.dropna(
@@ -86,6 +114,8 @@ df.dropna(
         "eval_strict_Qwen3_4B_diagnosis_clinical",
         "eval_strict_Qwen3_8B_diagnosis_general",
         "eval_strict_Qwen3_8B_diagnosis_clinical",
+        "eval_strict_rag_Qwen3_8B_diagnosis_general",
+        "eval_strict_rag_Qwen3_8B_diagnosis_clinical",
     ]
 )
 
@@ -113,6 +143,19 @@ overlap_accuracy_Qwen3_8B_diagnosis_general = df[
 overlap_accuracy_Qwen3_8B_diagnosis_clinical = df[
     "eval_overlap_Qwen3_8B_diagnosis_clinical"
 ].mean()
+strict_accuracy_rag_Qwen3_8B_diagnosis_general = df[
+    "eval_strict_rag_Qwen3_8B_diagnosis_general"
+].mean()
+strict_accuracy_rag_Qwen3_8B_diagnosis_clinical = df[
+    "eval_strict_rag_Qwen3_8B_diagnosis_clinical"
+].mean()
+overlap_accuracy_rag_Qwen3_8B_diagnosis_general = df[
+    "eval_overlap_rag_Qwen3_8B_diagnosis_general"
+].mean()
+overlap_accuracy_rag_Qwen3_8B_diagnosis_clinical = df[
+    "eval_overlap_rag_Qwen3_8B_diagnosis_clinical"
+].mean()
+
 
 with open("results-diagnosis.txt", "w") as f:
     f.write(
@@ -125,5 +168,9 @@ Strict Accuracy Qwen3-8B General: {strict_accuracy_Qwen3_8B_diagnosis_general:.4
 Strict Accuracy Qwen3-8B Clinical: {strict_accuracy_Qwen3_8B_diagnosis_clinical:.4f}
 Overlap Accuracy Qwen3-8B General: {overlap_accuracy_Qwen3_8B_diagnosis_general:.4f}
 Overlap Accuracy Qwen3-8B Clinical: {overlap_accuracy_Qwen3_8B_diagnosis_clinical:.4f}
+Strict Accuracy RAG Qwen3-8B General: {strict_accuracy_rag_Qwen3_8B_diagnosis_general:.4f}
+Strict Accuracy RAG Qwen3-8B Clinical: {strict_accuracy_rag_Qwen3_8B_diagnosis_clinical:.4f}
+Overlap Accuracy RAG Qwen3-8B General: {overlap_accuracy_rag_Qwen3_8B_diagnosis_general:.4f}
+Overlap Accuracy RAG Qwen3-8B Clinical: {overlap_accuracy_rag_Qwen3_8B_diagnosis_clinical:.4f}
 """
     )
