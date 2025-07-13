@@ -176,7 +176,7 @@ if run_rag_8b:
         ],
         axis=1,
     ).to_list()
-    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=28)
+    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
     thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results_rag)
     original_subset["rag_Qwen3_8B_specialty_clinical"] = pd.Series(output_contents_rag_8b)
     full_df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")

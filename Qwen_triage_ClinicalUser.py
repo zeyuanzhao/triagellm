@@ -9,7 +9,7 @@ import chromadb.utils.embedding_functions as embedding_functions
 from functions.RAG import SentenceTransformerEF
 
 # Settings
-DEVICE_MAP = {"": "cuda:1"}
+DEVICE_MAP = {"": "cuda:5"}
 
 # Load Data from create_groundtruth.py
 df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")

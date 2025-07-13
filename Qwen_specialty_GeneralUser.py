@@ -9,7 +9,7 @@ import chromadb.utils.embedding_functions as embedding_functions
 from functions.RAG import SentenceTransformerEF
 
 # Settings
-DEVICE_MAP = {"": "cuda:3"}
+DEVICE_MAP = {"": "cuda:2"}
 
 # Load data from create_groundtruth.py
 df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")
@@ -159,7 +159,7 @@ if run_rag_8b:
         ],
         axis=1,
     ).to_list()
-    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP, batch_size=28)
+    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
     thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results_rag)
     original_subset["rag_Qwen3_8B_specialty_general"] = pd.Series(output_contents_rag_8b)
     full_df = pd.read_csv("MIMIC-IV-Ext-Specialty.csv")

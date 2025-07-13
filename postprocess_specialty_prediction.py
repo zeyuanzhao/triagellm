@@ -43,6 +43,12 @@ df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
 df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
     parse_specialty
 )
+df["rag_Qwen3_8B_specialty_general"] = df["rag_Qwen3_8B_specialty_general"].apply(
+    parse_specialty
+)
+df["rag_Qwen3_8B_specialty_clinical"] = df["rag_Qwen3_8B_specialty_clinical"].apply(
+    parse_specialty
+)
 
 # Remove leading newlines
 df["Qwen3_4B_specialty_general"] = df["Qwen3_4B_specialty_general"].apply(
@@ -57,6 +63,12 @@ df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
 df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
     remove_leading_newline
 )
+df["rag_Qwen3_8B_specialty_general"] = df["rag_Qwen3_8B_specialty_general"].apply(
+    remove_leading_newline
+)
+df["rag_Qwen3_8B_specialty_clinical"] = df["rag_Qwen3_8B_specialty_clinical"].apply(
+    remove_leading_newline
+)
 
 # Remove numerations
 df["Qwen3_4B_specialty_general"] = df["Qwen3_4B_specialty_general"].apply(
@@ -69,6 +81,12 @@ df["Qwen3_8B_specialty_general"] = df["Qwen3_8B_specialty_general"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
 df["Qwen3_8B_specialty_clinical"] = df["Qwen3_8B_specialty_clinical"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
+)
+df["rag_Qwen3_8B_specialty_general"] = df["rag_Qwen3_8B_specialty_general"].apply(
+    lambda x: [remove_numeration(entry) for entry in x]
+)
+df["rag_Qwen3_8B_specialty_clinical"] = df["rag_Qwen3_8B_specialty_clinical"].apply(
     lambda x: [remove_numeration(entry) for entry in x]
 )
 
