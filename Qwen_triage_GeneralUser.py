@@ -9,7 +9,7 @@ import chromadb.utils.embedding_functions as embedding_functions
 from functions.RAG import SentenceTransformerEF
 
 # Settings
-DEVICE_MAP = {"": "cuda:4"}
+DEVICE_MAP = "auto"
 
 # Load Data from create_groundtruth.py
 df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
@@ -55,15 +55,18 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--4b', action='store_true')
 parser.add_argument('--8b', action='store_true')
 parser.add_argument('--rag', action='store_true')
+parser.add_argument('--32b', action='store_true')
 args = parser.parse_args()
-if not any([args.__dict__['4b'], args.__dict__['8b'], args.__dict__['rag']]):
+if not any([args.__dict__['4b'], args.__dict__['8b'], args.__dict__['rag'], args.__dict__['32b']]):
     run_4b = True
     run_8b = True
     run_rag_8b = True
+    run_32b = True
 else:
     run_4b = args.__dict__['4b']
     run_8b = args.__dict__['8b']
     run_rag_8b = args.__dict__['rag']
+    run_32b = args.__dict__['32b']
 
 # Generate responses and separate thinking from output for Qwen3-4B
 if run_4b:
@@ -136,6 +139,39 @@ if run_8b:
         }
     )
     thinking_df = thinking_df.merge(thinking_8b_data, on="stay_id", how="outer")
+
+# Generate responses and separate thinking from output for Qwen3-32B
+if run_32b:
+    messages_32b = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                ),
+            },
+        ],
+        axis=1,
+    ).to_list()
+    print("Starting Qwen3-32B model inference")
+    results = generate_responses(messages_32b, model="Qwen/Qwen3-32B", device_map=DEVICE_MAP)
+    thinking_contents_32b, output_contents_32b = separate_thinking(results)
+    original_subset["Qwen3_32B_triage_general"] = pd.Series(output_contents_32b)
+    full_df = pd.read_csv("MIMIC-IV-Ext-Triage.csv")
+    full_df = full_df.merge(
+        original_subset[["stay_id", "Qwen3_32B_triage_general"]], on="stay_id", how="left"
+    )
+    thinking_32b_data = pd.DataFrame(
+        {
+            "stay_id": original_subset["stay_id"],
+            "Qwen3_32B_triage_general": pd.Series(output_contents_32b),
+            "Qwen3_32B_triage_general_thinking": pd.Series(thinking_contents_32b),
+        }
+    )
+    thinking_df = thinking_df.merge(thinking_32b_data, on="stay_id", how="outer")
+
 if run_rag_8b:
     print("Starting RAG Qwen3-8B model inference")
     client = chromadb.PersistentClient(path="rag_data/chroma_db")

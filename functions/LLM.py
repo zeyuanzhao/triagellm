@@ -24,14 +24,29 @@ def generate_responses(
     # print("GPU status before model loading:")
     # print_gpu_utilization()
 
-    # Initialize pipeline with specified model and settings
-    generator = pipeline(
-        "text-generation",
-        model=model,
-        torch_dtype=torch_dtype,
-        device_map=device_map,
-        model_kwargs=model_kwargs,
-    )
+
+    # Special handling for very large models (e.g., Qwen3-32B)
+    if (isinstance(model, str) and ("32B" in model or "Qwen3-32B" in model)):
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        print("Using manual loading for:", model)
+        model_obj = AutoModelForCausalLM.from_pretrained(model, torch_dtype=torch_dtype, device_map=device_map)
+        tokenizer = AutoTokenizer.from_pretrained(model)
+        generator = pipeline(
+            "text-generation",
+            model=model_obj,
+            tokenizer=tokenizer,
+            torch_dtype=torch_dtype,
+            device_map=None,  # Already set in model_obj
+            model_kwargs=model_kwargs,
+        )
+    else:
+        generator = pipeline(
+            "text-generation",
+            model=model,
+            torch_dtype=torch_dtype,
+            device_map=device_map,
+            model_kwargs=model_kwargs,
+        )
 
     # DEBUG: Print gpu status after loading the model
     # print("\nGPU status after model loading:")
@@ -43,14 +58,23 @@ def generate_responses(
     else:
         print("\nModel device:", next(generator.model.parameters()).device)
 
+
+    # Use the correct tokenizer reference
+    tokenizer_ref = getattr(generator, "tokenizer", None)
+    if tokenizer_ref is None:
+        try:
+            tokenizer_ref = tokenizer  # from local scope if loaded manually
+        except NameError:
+            raise RuntimeError("Tokenizer not found in pipeline or local scope.")
+
     # Setup tokenizer
-    if generator.tokenizer.pad_token is None:
-        generator.tokenizer.pad_token = generator.tokenizer.eos_token
-    generator.tokenizer.padding_side = "left"
+    if tokenizer_ref.pad_token is None:
+        tokenizer_ref.pad_token = tokenizer_ref.eos_token
+    tokenizer_ref.padding_side = "left"
 
     # Tokenize messages and get lengths
     token_lens = [
-        len(generator.tokenizer.apply_chat_template(msg, tokenize=True))
+        len(tokenizer_ref.apply_chat_template(msg, tokenize=True))
         for msg in messages
     ]
 

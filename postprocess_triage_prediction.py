@@ -28,6 +28,8 @@ df["Qwen3_4B_triage_general"] = df["Qwen3_4B_triage_general"].apply(parse_triage
 df["Qwen3_4B_triage_clinical"] = df["Qwen3_4B_triage_clinical"].apply(parse_triage)
 df["Qwen3_8B_triage_general"] = df["Qwen3_8B_triage_general"].apply(parse_triage)
 df["Qwen3_8B_triage_clinical"] = df["Qwen3_8B_triage_clinical"].apply(parse_triage)
+df["Qwen3_32B_triage_general"] = df["Qwen3_32B_triage_general"].apply(parse_triage)
+df["Qwen3_32B_triage_clinical"] = df["Qwen3_32B_triage_clinical"].apply(parse_triage)
 df["rag_Qwen3_8B_triage_general"] = df["rag_Qwen3_8B_triage_general"].apply(parse_triage)
 df["rag_Qwen3_8B_triage_clinical"] = df["rag_Qwen3_8B_triage_clinical"].apply(parse_triage)
 
@@ -49,6 +51,8 @@ df["Qwen3_4B_triage_general"] = df["Qwen3_4B_triage_general"].apply(extract_esi_
 df["Qwen3_4B_triage_clinical"] = df["Qwen3_4B_triage_clinical"].apply(extract_esi_level)
 df["Qwen3_8B_triage_general"] = df["Qwen3_8B_triage_general"].apply(extract_esi_level)
 df["Qwen3_8B_triage_clinical"] = df["Qwen3_8B_triage_clinical"].apply(extract_esi_level)
+df["Qwen3_32B_triage_general"] = df["Qwen3_32B_triage_general"].apply(extract_esi_level)
+df["Qwen3_32B_triage_clinical"] = df["Qwen3_32B_triage_clinical"].apply(extract_esi_level)
 df["rag_Qwen3_8B_triage_general"] = df["rag_Qwen3_8B_triage_general"].apply(extract_esi_level)
 df["rag_Qwen3_8B_triage_clinical"] = df["rag_Qwen3_8B_triage_clinical"].apply(extract_esi_level)
 
@@ -65,6 +69,8 @@ df["Qwen3_4B_triage_general"] = df["Qwen3_4B_triage_general"].apply(convert_to_i
 df["Qwen3_4B_triage_clinical"] = df["Qwen3_4B_triage_clinical"].apply(convert_to_int)
 df["Qwen3_8B_triage_general"] = df["Qwen3_8B_triage_general"].apply(convert_to_int)
 df["Qwen3_8B_triage_clinical"] = df["Qwen3_8B_triage_clinical"].apply(convert_to_int)
+df["Qwen3_32B_triage_general"] = df["Qwen3_32B_triage_general"].apply(convert_to_int)
+df["Qwen3_32B_triage_clinical"] = df["Qwen3_32B_triage_clinical"].apply(convert_to_int)
 df["rag_Qwen3_8B_triage_general"] = df["rag_Qwen3_8B_triage_general"].apply(convert_to_int)
 df["rag_Qwen3_8B_triage_clinical"] = df["rag_Qwen3_8B_triage_clinical"].apply(convert_to_int)
 
