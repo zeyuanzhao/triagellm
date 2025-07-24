@@ -7,6 +7,7 @@ import argparse
 import chromadb
 import chromadb.utils.embedding_functions as embedding_functions
 from functions.RAG import SentenceTransformerEF
+from MedRAG.src.utils import RetrievalSystem
 
 # Settings
 DEVICE_MAP = {"": "cuda:1"}
@@ -19,7 +20,7 @@ except FileNotFoundError:
     thinking_df = pd.DataFrame(columns=["stay_id"])
 
 # DEBUG: Run on subset
-# df = df.head(20)
+df = df.head(2)
 
 # Create system and user prompts
 system_prompt = """You are an experienced healthcare professional with expertise in determining the most appropriate diagnoses based on a patient's history of present illness, personal information, and initial vitals.
@@ -53,18 +54,28 @@ original_subset = df.copy()
 
 # Argument parsing for model selection
 parser = argparse.ArgumentParser()
-parser.add_argument('--4b', action='store_true')
-parser.add_argument('--8b', action='store_true')
-parser.add_argument('--rag', action='store_true')
+parser.add_argument("--4b", action="store_true")
+parser.add_argument("--8b", action="store_true")
+parser.add_argument("--rag", action="store_true")
+parser.add_argument("--medrag", action="store_true")
 args = parser.parse_args()
-if not any([args.__dict__['4b'], args.__dict__['8b'], args.__dict__['rag']]):
+if not any(
+    [
+        args.__dict__["4b"],
+        args.__dict__["8b"],
+        args.__dict__["rag"],
+        args.__dict__["medrag"],
+    ]
+):
     run_4b = True
     run_8b = True
     run_rag_8b = True
+    run_medrag_8b = True
 else:
-    run_4b = args.__dict__['4b']
-    run_8b = args.__dict__['8b']
-    run_rag_8b = args.__dict__['rag']
+    run_4b = args.__dict__["4b"]
+    run_8b = args.__dict__["8b"]
+    run_rag_8b = args.__dict__["rag"]
+    run_medrag_8b = args.__dict__["medrag"]
 
 # Generate responses and separate thinking from output for Qwen3-4B
 if run_4b:
@@ -83,7 +94,9 @@ if run_4b:
         axis=1,
     ).to_list()
     print("Starting Qwen3-4B model inference")
-    results = generate_responses(messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP)
+    results = generate_responses(
+        messages_4b, model="Qwen/Qwen3-4B", device_map=DEVICE_MAP
+    )
     thinking_contents_4b, output_contents_4b = separate_thinking(results)
 
     # Update original subset with Qwen3-4B results
@@ -126,13 +139,17 @@ if run_8b:
         axis=1,
     ).to_list()
     print("Starting Qwen3-8B model inference")
-    results = generate_responses(messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    results = generate_responses(
+        messages_8b, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP
+    )
     thinking_contents_8b, output_contents_8b = separate_thinking(results)
     original_subset = df.copy()
     original_subset["Qwen3_8B_diagnosis_clinical"] = pd.Series(output_contents_8b)
     full_df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
     full_df = full_df.merge(
-        original_subset[["stay_id", "Qwen3_8B_diagnosis_clinical"]], on="stay_id", how="left"
+        original_subset[["stay_id", "Qwen3_8B_diagnosis_clinical"]],
+        on="stay_id",
+        how="left",
     )
     thinking_8b_data = pd.DataFrame(
         {
@@ -159,28 +176,106 @@ if run_rag_8b:
                 "content": user_prompt.format(
                     hpi=x["HPI"],
                     patient_info=x["patient_info"],
-                    initial_vitals=x["initial_vitals"]
-                ) + "\n====\nAdditional context:\n" + "\n\n".join(
-                    (collection.query(
-                        query_texts=[f"{x['HPI']}\n{x['patient_info']}\n{x['initial_vitals']}"]
-                    ).get("documents", [[""]]) or [[""]])[0]
+                    initial_vitals=x["initial_vitals"],
+                )
+                + "\n====\nAdditional context:\n"
+                + "\n\n".join(
+                    (
+                        collection.query(
+                            query_texts=[
+                                f"{x['HPI']}\n{x['patient_info']}\n{x['initial_vitals']}"
+                            ]
+                        ).get("documents", [[""]])
+                        or [[""]]
+                    )[0]
                 ),
             },
         ],
         axis=1,
     ).to_list()
-    results_rag = generate_responses(messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP)
+    results_rag = generate_responses(
+        messages_rag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP
+    )
     thinking_contents_rag_8b, output_contents_rag_8b = separate_thinking(results_rag)
-    original_subset["rag_Qwen3_8B_diagnosis_clinical"] = pd.Series(output_contents_rag_8b)
+    original_subset["rag_Qwen3_8B_diagnosis_clinical"] = pd.Series(
+        output_contents_rag_8b
+    )
     full_df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
     full_df = full_df.merge(
-        original_subset[["stay_id", "rag_Qwen3_8B_diagnosis_clinical"]], on="stay_id", how="left"
+        original_subset[["stay_id", "rag_Qwen3_8B_diagnosis_clinical"]],
+        on="stay_id",
+        how="left",
     )
     thinking_rag_8b_data = pd.DataFrame(
         {
             "stay_id": original_subset["stay_id"],
             "rag_Qwen3_8B_diagnosis_clinical": pd.Series(output_contents_rag_8b),
-            "rag_Qwen3_8B_diagnosis_clinical_thinking": pd.Series(thinking_contents_rag_8b),
+            "rag_Qwen3_8B_diagnosis_clinical_thinking": pd.Series(
+                thinking_contents_rag_8b
+            ),
+        }
+    )
+    thinking_df = thinking_df.merge(thinking_rag_8b_data, on="stay_id", how="outer")
+
+if run_medrag_8b:
+    print("Starting MedRAG Qwen3-8B model inference")
+    retriever = RetrievalSystem("MedCPT", "MedCorp", "./MedRAG/corpus", cache=True)
+    df["medrag_snippets"], df["medrag_scores"] = zip(*df.apply(
+        lambda x: retriever.retrieve(
+            f"{x['HPI']}\n{x['patient_info']}\n{x['initial_vitals']}", k=32, rrf_k=100
+        ),
+        axis=1,
+    ))
+    df["medrag_snippets"] = df.apply(
+        lambda x: [
+            "Document [{:d}] (Title: {:s}) {:s}".format(
+                idx,
+                x["medrag_snippets"][idx]["title"],
+                x["medrag_snippets"][idx]["content"],
+            )
+            for idx in range(len(x["medrag_snippets"]))
+        ],
+        axis=1,
+    )
+
+    messages_medrag = df.apply(
+        lambda x: [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": user_prompt.format(
+                    hpi=x["HPI"],
+                    patient_info=x["patient_info"],
+                    initial_vitals=x["initial_vitals"],
+                )
+                + "\n====\nAdditional context:\n"
+                + "\n\n".join(x["medrag_snippets"]),
+            },
+        ],
+        axis=1,
+    ).to_list()
+    results_medrag = generate_responses(
+        messages_medrag, model="Qwen/Qwen3-8B", device_map=DEVICE_MAP
+    )
+    thinking_contents_medrag_8b, output_contents_medrag_8b = separate_thinking(
+        results_medrag
+    )
+    original_subset["medrag_Qwen3_8B_diagnosis_clinical"] = pd.Series(
+        output_contents_medrag_8b
+    )
+    full_df = pd.read_csv("MIMIC-IV-Ext-Diagnosis.csv")
+    full_df = full_df.merge(
+        original_subset[["stay_id", "medrag_Qwen3_8B_diagnosis_clinical"]],
+        on="stay_id",
+        how="left",
+    )
+    thinking_rag_8b_data = pd.DataFrame(
+        {
+            "stay_id": original_subset["stay_id"],
+            "medrag_Qwen3_8B_diagnosis_clinical": pd.Series(output_contents_rag_8b),
+            "medrag_Qwen3_8B_diagnosis_clinical_thinking": pd.Series(
+                thinking_contents_rag_8b
+            ),
         }
     )
     thinking_df = thinking_df.merge(thinking_rag_8b_data, on="stay_id", how="outer")
