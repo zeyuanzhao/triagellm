@@ -89,7 +89,11 @@ class CustomizeSentenceTransformer(
 
 def embed(chunk_dir, index_dir, model_name, device=None, **kwarg):
 
-    device = device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
+    device = (
+        device
+        if device is not None
+        else ("cuda" if torch.cuda.is_available() else "cpu")
+    )
 
     save_dir = os.path.join(index_dir, "embedding")
 
@@ -197,7 +201,11 @@ class Retriever:
         self.corpus_name = corpus_name
 
         self.db_dir = db_dir
-        self.device = device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = (
+            device
+            if device is not None
+            else ("auto" if torch.cuda.is_available() else "cpu")
+        )
         if not os.path.exists(self.db_dir):
             os.makedirs(self.db_dir)
         self.chunk_dir = os.path.join(self.db_dir, self.corpus_name, "chunk")
@@ -259,7 +267,16 @@ class Retriever:
                     .strip()
                     .split("\n")
                 ]
+
+                if ("cuda" in self.device or "auto" in self.device) and not HNSW and torch.cuda.is_available():
+                    device_ids = list(range(torch.cuda.device_count()))
+                    print(f"Using GPUs {device_ids}")
+                    res = [faiss.StandardGpuResources() for _ in device_ids]
+                    co = faiss.GpuMultipleClonerOptions()
+                    co.shard = True 
+                    self.index = faiss.index_cpu_to_gpu_multiple_py(res, self.index, co=co, gpus=device_ids)
             else:
+                print(faiss.get_num_gpus())
                 print(
                     "[In progress] Embedding the {:s} corpus with the {:s} retriever...".format(
                         self.corpus_name,
@@ -419,7 +436,7 @@ class Retriever:
                     docs = self.idx2txt(indices)
                 all_docs.append(docs)
                 all_scores.append(scores)
-            
+
             if len(question) == 1:
                 return all_docs[0], all_scores[0]
             else:
@@ -427,16 +444,18 @@ class Retriever:
         else:
             with torch.no_grad():
                 query_embed = self.embedding_function.encode(question, **kwarg)
-            
+
             if len(question) == 1:
                 res_ = self.index.search(query_embed, k=k)
                 ids = [
-                    "_".join([self.metadatas[i]["source"], str(self.metadatas[i]["index"])])
+                    "_".join(
+                        [self.metadatas[i]["source"], str(self.metadatas[i]["index"])]
+                    )
                     for i in res_[1][0]
                 ]
                 indices = [self.metadatas[i] for i in res_[1][0]]
                 scores = res_[0][0].tolist()
-                
+
                 if id_only:
                     return [{"id": i} for i in ids], scores
                 else:
@@ -446,22 +465,27 @@ class Retriever:
                 all_docs = []
                 all_scores = []
                 for i in range(len(question)):
-                    res_ = self.index.search(query_embed[i:i+1], k=k)
+                    res_ = self.index.search(query_embed[i : i + 1], k=k)
                     ids = [
-                        "_".join([self.metadatas[j]["source"], str(self.metadatas[j]["index"])])
+                        "_".join(
+                            [
+                                self.metadatas[j]["source"],
+                                str(self.metadatas[j]["index"]),
+                            ]
+                        )
                         for j in res_[1][0]
                     ]
                     indices = [self.metadatas[j] for j in res_[1][0]]
                     scores = res_[0][0].tolist()
-                    
+
                     if id_only:
                         docs = [{"id": j} for j in ids]
                     else:
                         docs = self.idx2txt(indices)
-                    
+
                     all_docs.append(docs)
                     all_scores.append(scores)
-                
+
                 return all_docs, all_scores
 
     def idx2txt(self, indices):  # return List of Dict of str
@@ -493,7 +517,11 @@ class RetrievalSystem:
     ):
         self.retriever_name = retriever_name
         self.corpus_name = corpus_name
-        self.device = device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = (
+            device
+            if device is not None
+            else ("auto" if torch.cuda.is_available() else "cpu")
+        )
         assert self.corpus_name in corpus_names
         assert self.retriever_name in retriever_names
         self.retrievers = []
@@ -511,7 +539,7 @@ class RetrievalSystem:
         else:
             self.docExt = None
 
-    def retrieve(self, questions, k=32, rrf_k=100, id_only=False, batch_size=16):
+    def retrieve(self, questions, k=32, rrf_k=100, id_only=False, batch_size=128):
         """
         Given questions (single string or list of strings), return the relevant snippets from the corpus
         """
@@ -534,10 +562,10 @@ class RetrievalSystem:
         for batch_start in range(0, len(questions), batch_size):
             batch_end = min(batch_start + batch_size, len(questions))
             batch_questions = questions[batch_start:batch_end]
-            
+
             batch_texts = []
             batch_scores = []
-            
+
             for i in range(len(retriever_names[self.retriever_name])):
                 batch_texts.append([])
                 batch_scores.append([])
@@ -547,7 +575,7 @@ class RetrievalSystem:
                     )
                     batch_texts[-1].append(t)
                     batch_scores[-1].append(s)
-            
+
             for q_idx in range(len(batch_questions)):
                 q_texts = []
                 q_scores = []
@@ -561,8 +589,10 @@ class RetrievalSystem:
                         else:
                             q_texts[-1].append(batch_texts[i][j][q_idx])
                             q_scores[-1].append(batch_scores[i][j][q_idx])
-                
-                merged_texts, merged_scores = self.merge(q_texts, q_scores, k=k, rrf_k=rrf_k)
+
+                merged_texts, merged_scores = self.merge(
+                    q_texts, q_scores, k=k, rrf_k=rrf_k
+                )
                 all_texts.append(merged_texts)
                 all_scores.append(merged_scores)
 

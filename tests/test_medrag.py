@@ -1,16 +1,25 @@
+corpus = input("Corpus: ").strip() or "MedCorp"
+gpus = input("GPUS: ").strip()
+cache = input("Retrieve Documents (y/n): ").strip().lower() == "y"
+
+import os 
+
+if gpus:
+    os.environ['CUDA_VISIBLE_DEVICES'] = gpus
+
 import sys
 from functions.MedRAG import RetrievalSystem
 from functions.LLM import generate_responses, separate_thinking
 import regex
 import time
 
+
 print("Loading retrieval system...")
-retriever = RetrievalSystem("MedCPT", "MedCorp", "./MedRAG/corpus", cache=True)
+retriever = RetrievalSystem("MedCPT", corpus, "./MedRAG/corpus", cache=cache, device=f"cuda")
 
 rrf_k = 100
 k = 32
 k_per_query = 4
-gpu = 0
 system_message = "You are an AI medical assistant. Given medical data such as HPI, patient info, and initial vitals, generate 8 clinically relevant questions to query against a medical corpus. Wrap each question in a <query>{QUERY}</query> tag and separate by one newline."
 
 def multiline_input(prompt):
@@ -55,7 +64,7 @@ while True:
                 {"role": "system", "content": system_message},
                 {"role": "user", "content": query_text}
             ]]
-            llm_response = generate_responses(messages, model="Qwen/Qwen3-8B", device_map={"": f"cuda:{gpu}"})
+            llm_response = generate_responses(messages, model="Qwen/Qwen3-8B", device_map="auto")
             thinking, queries = separate_thinking(llm_response)
             thinking = thinking[0]
             queries = queries[0]
@@ -65,10 +74,10 @@ while True:
             print(f"Queries: {queries}")
             snippets = []
             scores = []
-            for query in queries:
-                query_snippets, query_scores = retriever.retrieve(query, rrf_k=rrf_k, k=k_per_query)
-                snippets.extend(query_snippets)
-                scores.extend(query_scores)
+            start_time = time.time()
+            snippets, scores = retriever.retrieve(queries, rrf_k=rrf_k, k=k_per_query)
+            end_time = time.time()
+            print(f"Retrieval time: {end_time - start_time:.2f} seconds")
             formatted_result = [
                 "Document [{:d}] (Score: {:.4f}) (Title: {:s}) {:s}".format(
                     idx,

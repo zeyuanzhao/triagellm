@@ -1,0 +1,23 @@
+name: base
+channels:
+  - defaults
+dependencies:
+  - python=3.10
+  - conda
+  - setuptools
+  - pip
+  - wheel
+  - conda-content-trust
+  - conda-libmamba-solver
+  - menuinst
+  - cmake
+  - conda-build
+  - ipython
+  - numpy
+  - pyyaml
+  - pytorch
+  - torchaudio
+  - torchvision
+  - pytorch-cuda=12.1
+  - faiss-gpu=1.11.0
+prefix: /opt/conda
