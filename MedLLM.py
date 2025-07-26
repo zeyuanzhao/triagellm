@@ -1,5 +1,6 @@
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
+from tqdm import tqdm
 
 
 class MedLLM:
@@ -10,7 +11,7 @@ class MedLLM:
         device_map="auto",
         torch_dtype="auto",
         corpus_dir="./corpus",
-        max_new_tokens=16384,
+        max_new_tokens=32768,
         thinking=True,
         batch_size=32,
     ):
@@ -22,11 +23,20 @@ class MedLLM:
         self.thinking = thinking
         self.batch_size = batch_size
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name, padding_side="left")
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model_name, device_map=device_map, torch_dtype=torch_dtype
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name,
+            padding_side="left",
+            attn_implementation="flash_attention_2",
         )
-        self.model = torch.compile(self.model)
+        self.model = AutoModelForCausalLM.from_pretrained(
+            model_name,
+            device_map=device_map,
+            torch_dtype=torch_dtype,
+        )
+        # self.model.generation_config.cache_implementation = "static"
+        # self.model.forward = torch.compile(
+        #     self.model.forward, mode="reduce-overhead", fullgraph=True
+        # )
 
     def _generate(self, prompts: list | list[list]):
         single = False
@@ -37,11 +47,18 @@ class MedLLM:
             single = True
         results = []
         with torch.inference_mode():
-            for i in range(0, len(prompts), self.batch_size):
+            for i in tqdm(
+                range(0, len(prompts), self.batch_size), desc="Generating", unit="batch"
+            ):
                 batch = prompts[i : i + self.batch_size]
-                input_ids = self.tokenizer.apply_chat_template(
+                inputs = self.tokenizer.apply_chat_template(
                     batch,
                     add_generation_prompt=True,
+                    enable_thinking=self.thinking,
+                    tokenize=False,
+                )
+                input_ids = self.tokenizer(
+                    inputs,
                     return_tensors="pt",
                     padding=True,
                     truncation=True,
@@ -50,16 +67,25 @@ class MedLLM:
                     **input_ids,
                     max_new_tokens=self.max_new_tokens,
                     do_sample=True,
-                    use_cache=True
+                    use_cache=True,
                 )
                 for out_ids, in_ids in zip(output_ids, input_ids["input_ids"]):
                     output_text = self.tokenizer.decode(
-                        out_ids[len(in_ids):], skip_special_tokens=True
+                        out_ids[len(in_ids) :], skip_special_tokens=True
                     )
                     results.append(output_text)
         return results[0] if single else results
-    
-    
+
 if __name__ == "__main__":
+    import time
+
     medllm = MedLLM()
-    
+    start_time = time.time()
+    prompts = [
+        [{"role": "user", "content": "What are the symptoms of diabetes?"}]
+    ] * 100
+    response = medllm._generate(prompts)
+    end_time = time.time()
+
+    # print(response)
+    print(f"Time taken: {end_time - start_time} seconds")
