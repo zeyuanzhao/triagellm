@@ -4,6 +4,7 @@ from tqdm import tqdm
 import time
 import pandas as pd
 import re
+import ast
 
 PROMPT_TEMPLATES = {
     "general": """History of present illness: 
@@ -227,16 +228,19 @@ class MedLLM:
         results = [self._separate_thinking(res) for res in results]
         return results
 
-    def _parse_triage(self, triage: str | None) -> str:
+    def _parse_triage(self, triage: str | None) -> str | int:
         if triage is None:
             return "NO OUTPUT"
         try:
-            return triage.split("<acuity>")[-1].split("</acuity>")[0].strip()
+            triage = triage.split("<acuity>")[-1].split("</acuity>")[0].strip()
+            return int(triage)
         except Exception as e:
             print(f"Error parsing triage: {triage}", f"{e}")
             return "PARSING ERROR"
 
-    def predict_triage(self, patient_info, scenario: str = "clinical"):
+    def predict_triage(
+        self, patient_info, scenario: str = "clinical"
+    ) -> list[tuple[str | int, str | None]] | tuple[str | int, str | None]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
@@ -245,8 +249,33 @@ class MedLLM:
         results = self._predict_task(patient_info, "triage", scenario)
 
         triages, thinkings = zip(*results)
-        triages = [self._parse_triage(res) for res in triages]
+        triages = [self._parse_triage(triage) for triage in triages]
         results = list(zip(triages, thinkings))
+        return results[0] if single else results
+    
+    def _parse_specialty(self, specialty: str | None) -> list[str]:
+        if specialty is None:
+            return ["NO OUTPUT"] * 3
+        try:
+            spec1 = specialty.split("<specialty>")[1].split("</specialty>")[0]
+            spec2 = specialty.split("<specialty>")[2].split("</specialty>")[0]
+            spec3 = specialty.split("<specialty>")[3].split("</specialty>")[0]
+            return [spec1, spec2, spec3]
+        except Exception as e:
+            print(f"Error parsing specialty: {specialty}", f"{e}")
+            return ["PARSING ERROR"] * 3
+
+    def predict_specialty(self, patient_info, scenario: str = "clinical"):
+        single = False
+        if not isinstance(patient_info, (list, pd.DataFrame)):
+            patient_info = [patient_info]
+            single = True
+
+        results = self._predict_task(patient_info, "specialty", scenario)
+
+        specialties, thinkings = zip(*results)
+        specialties = [self._parse_specialty(specialty) for specialty in specialties]
+        results = list(zip(specialties, thinkings))
         return results[0] if single else results
 
 
@@ -256,7 +285,7 @@ if __name__ == "__main__":
     # response = medllm._generate(prompts)
 
     print(
-        medllm.predict_triage(
+        medllm.predict_specialty(
             {
                 "HPI": "Patient presents with chest pain and shortness of breath.",
                 "patient_info": "45-year-old male with a history of hypertension.",
@@ -265,7 +294,7 @@ if __name__ == "__main__":
         )
     )
     print(
-        medllm.predict_triage(
+        medllm.predict_specialty(
             [
                 {
                     "HPI": "Patient presents with chest pain and shortness of breath.",
