@@ -265,7 +265,7 @@ class MedLLM:
             print(f"Error parsing specialty: {specialty}", f"{e}")
             return ["PARSING ERROR"] * 3
 
-    def predict_specialty(self, patient_info, scenario: str = "clinical"):
+    def predict_specialty(self, patient_info, scenario: str = "clinical") -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
@@ -277,6 +277,31 @@ class MedLLM:
         specialties = [self._parse_specialty(specialty) for specialty in specialties]
         results = list(zip(specialties, thinkings))
         return results[0] if single else results
+    
+    def _parse_diagnosis(self, diagnosis: str | None) -> list[str]:
+        if diagnosis is None:
+            return ["NO OUTPUT"] * 3
+        try:
+            diag1 = diagnosis.split("<diagnosis>")[1].split("</diagnosis>")[0]
+            diag2 = diagnosis.split("<diagnosis>")[2].split("</diagnosis>")[0]
+            diag3 = diagnosis.split("<diagnosis>")[3].split("</diagnosis>")[0]
+            return [diag1, diag2, diag3]
+        except Exception as e:
+            print(f"Error parsing diagnosis: {diagnosis}", f"{e}")
+            return ["PARSING ERROR"] * 3
+
+    def predict_diagnosis(self, patient_info, scenario: str = "clinical") -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+        single = False
+        if not isinstance(patient_info, (list, pd.DataFrame)):
+            patient_info = [patient_info]
+            single = True
+
+        results = self._predict_task(patient_info, "diagnosis", scenario)
+
+        diagnoses, thinkings = zip(*results)
+        diagnoses = [self._parse_diagnosis(diagnosis) for diagnosis in diagnoses]
+        results = list(zip(diagnoses, thinkings))
+        return results[0] if single else results
 
 
 if __name__ == "__main__":
@@ -285,7 +310,7 @@ if __name__ == "__main__":
     # response = medllm._generate(prompts)
 
     print(
-        medllm.predict_specialty(
+        medllm.predict_diagnosis(
             {
                 "HPI": "Patient presents with chest pain and shortness of breath.",
                 "patient_info": "45-year-old male with a history of hypertension.",
@@ -294,7 +319,7 @@ if __name__ == "__main__":
         )
     )
     print(
-        medllm.predict_specialty(
+        medllm.predict_diagnosis(
             [
                 {
                     "HPI": "Patient presents with chest pain and shortness of breath.",
