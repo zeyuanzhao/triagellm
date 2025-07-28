@@ -1,10 +1,14 @@
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
-from tqdm import tqdm
+import tqdm
 import time
 import pandas as pd
 import re
-import ast
+import os
+import json
+import faiss
+from sentence_transformers import SentenceTransformer
+from sentence_transformers.models import Transformer, Pooling
 
 PROMPT_TEMPLATES = {
     "general": """History of present illness: 
@@ -80,13 +84,22 @@ Example response:
 <acuity>[integer 1-5]</acuity>""",
 }
 
+CORPUS_NAMES = {
+    "PubMed": ["pubmed"],
+    "Textbooks": ["textbooks"],
+    "StatPearls": ["statpearls"],
+    "Wikipedia": ["wikipedia"],
+    "MedText": ["textbooks", "statpearls"],
+    "MedCorp": ["pubmed", "textbooks", "statpearls", "wikipedia"],
+}
+
 
 class MedLLM:
     def __init__(
         self,
         model_name="Qwen/Qwen3-4B",
         rag=False,
-        device_map="auto",
+        device_map=None,
         torch_dtype="auto",
         corpus_dir="./corpus",
         max_new_tokens=32768,
@@ -95,7 +108,11 @@ class MedLLM:
     ):
         self.model_name = model_name
         self.rag = rag
-        self.device_map = device_map
+        self.device_map = (
+            device_map
+            if device_map is not None
+            else ("auto" if torch.cuda.is_available() else "cpu")
+        )
         self.corpus_dir = corpus_dir
         self.max_new_tokens = max_new_tokens
         self.thinking = thinking
@@ -127,7 +144,7 @@ class MedLLM:
         total_tokens = 0
         start_time = time.time()
         with torch.inference_mode():
-            for i in tqdm(
+            for i in tqdm.tqdm(
                 range(0, len(prompts), self.batch_size), desc="Generating", unit="batch"
             ):
                 batch = prompts[i : i + self.batch_size]
@@ -252,7 +269,7 @@ class MedLLM:
         triages = [self._parse_triage(triage) for triage in triages]
         results = list(zip(triages, thinkings))
         return results[0] if single else results
-    
+
     def _parse_specialty(self, specialty: str | None) -> list[str]:
         if specialty is None:
             return ["NO OUTPUT"] * 3
@@ -265,7 +282,9 @@ class MedLLM:
             print(f"Error parsing specialty: {specialty}", f"{e}")
             return ["PARSING ERROR"] * 3
 
-    def predict_specialty(self, patient_info, scenario: str = "clinical") -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+    def predict_specialty(
+        self, patient_info, scenario: str = "clinical"
+    ) -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
@@ -277,7 +296,7 @@ class MedLLM:
         specialties = [self._parse_specialty(specialty) for specialty in specialties]
         results = list(zip(specialties, thinkings))
         return results[0] if single else results
-    
+
     def _parse_diagnosis(self, diagnosis: str | None) -> list[str]:
         if diagnosis is None:
             return ["NO OUTPUT"] * 3
@@ -290,7 +309,9 @@ class MedLLM:
             print(f"Error parsing diagnosis: {diagnosis}", f"{e}")
             return ["PARSING ERROR"] * 3
 
-    def predict_diagnosis(self, patient_info, scenario: str = "clinical") -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+    def predict_diagnosis(
+        self, patient_info, scenario: str = "clinical"
+    ) -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
@@ -304,29 +325,269 @@ class MedLLM:
         return results[0] if single else results
 
 
-if __name__ == "__main__":
-    medllm = MedLLM(batch_size=128, device_map="cuda:2")
-    # prompts = [[{"role": "user", "content": "What are the symptoms of diabetes?"}]]
-    # response = medllm._generate(prompts)
+class CustomizeSentenceTransformer(
+    SentenceTransformer
+):  # Change the default pooling from "MEAN" to "CLS"
 
-    print(
-        medllm.predict_diagnosis(
-            {
-                "HPI": "Patient presents with chest pain and shortness of breath.",
-                "patient_info": "45-year-old male with a history of hypertension.",
-                "initial_vitals": "BP 140/90, HR 80, RR 16",
-            }
+    def _load_auto_model(self, model_name_or_path, *args, **kwargs):
+        """
+        Creates a simple Transformer + CLS Pooling model and returns the modules
+        """
+        print(
+            "No sentence-transformers model found with name {}. Creating a new one with CLS pooling.".format(
+                model_name_or_path
+            )
         )
-    )
-    print(
-        medllm.predict_diagnosis(
+        token = kwargs.get("token", None)
+        cache_folder = kwargs.get("cache_folder", None)
+        revision = kwargs.get("revision", None)
+        trust_remote_code = kwargs.get("trust_remote_code", False)
+        if (
+            "token" in kwargs
+            or "cache_folder" in kwargs
+            or "revision" in kwargs
+            or "trust_remote_code" in kwargs
+        ):
+            transformer_model = Transformer(
+                model_name_or_path,
+                cache_dir=cache_folder,
+                model_args={
+                    "token": token,
+                    "trust_remote_code": trust_remote_code,
+                    "revision": revision,
+                },
+                tokenizer_args={
+                    "token": token,
+                    "trust_remote_code": trust_remote_code,
+                    "revision": revision,
+                },
+            )
+        else:
+            transformer_model = Transformer(model_name_or_path)
+        pooling_model = Pooling(transformer_model.get_word_embedding_dimension(), "cls")
+        return [transformer_model, pooling_model]
+
+
+class MedRAGRetriever:
+    def __init__(
+        self,
+        embedding_model="ncbi/MedCPT-Query-Encoder",
+        corpus_name="textbooks",
+        db_dir="./corpus",
+        device=None,
+        index_gpus=None,
+    ):
+        self.embedding_model = embedding_model
+        self.corpus_name = corpus_name
+        self.db_dir = db_dir
+        self.device = (
+            device
+            if device is not None
+            else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        self.index_dir = os.path.join(
+            self.db_dir,
+            self.corpus_name,
+            "index",
+            self.embedding_model.replace("Query-Encoder", "Article-Encoder"),
+        )
+        self.index = faiss.read_index(os.path.join(self.index_dir, "faiss.index"))
+        self.metadatas = [
+            json.loads(line)
+            for line in open(os.path.join(self.index_dir, "metadatas.jsonl"))
+            .read()
+            .strip()
+            .split("\n")
+        ]
+        if ("cpu" not in self.device) and torch.cuda.is_available():
+            device_ids = (
+                index_gpus
+                if index_gpus is not None
+                else list(range(torch.cuda.device_count()))
+            )
+            print(f"Using GPUs {device_ids}")
+            res = [faiss.StandardGpuResources() for _ in device_ids]
+            co = faiss.GpuMultipleClonerOptions()
+            co.shard = True
+            self.index = faiss.index_cpu_to_gpu_multiple_py(
+                res, self.index, co=co, gpus=device_ids
+            )
+        self.embedding_model = CustomizeSentenceTransformer(
+            self.embedding_model, device=self.device
+        )
+        self.embedding_model.eval()
+
+    def retrieve(self, questions, k=32, batch_size=128, **kwargs):
+        single = isinstance(questions, str)
+        if single:
+            questions = [questions]
+        with torch.no_grad():
+            query_embeds = self.embedding_model.encode(
+                questions, batch_size=batch_size, **kwargs
+            )
+        result = self.index.search(query_embeds, k=k)
+        batch_ids = [
             [
-                {
-                    "HPI": "Patient presents with chest pain and shortness of breath.",
-                    "patient_info": "45-year-old male with a history of hypertension.",
-                    "initial_vitals": "BP 140/90, HR 80, RR 16",
-                }
+                "_".join(
+                    [self.metadatas[id]["source"], str(self.metadatas[id]["index"])]
+                )
+                for id in ids
             ]
-            * 2
+            for ids in result[1]
+        ]
+        batch_scores = result[0].tolist()
+        if single:
+            batch_ids = batch_ids[0]
+            batch_scores = batch_scores[0]
+        return batch_ids, batch_scores
+
+
+class MedRAGRetrieverSystem:
+
+    def __init__(
+        self,
+        embedding_model="ncbi/MedCPT-Query-Encoder",
+        corpus_name="MedCorp",
+        db_dir="./corpus",
+        device=None,
+        index_gpus=None,
+    ):
+        self.embedding_model = embedding_model
+        self.corpus_name = corpus_name
+        self.db_dir = db_dir
+        self.device = (
+            device
+            if device is not None
+            else ("cuda" if torch.cuda.is_available() else "cpu")
         )
+        self.index_gpus = (
+            index_gpus
+            if index_gpus is not None
+            else list(range(torch.cuda.device_count()))
+        )
+
+        assert self.corpus_name in CORPUS_NAMES
+
+        self.retrievers = []
+        for corpus_name in CORPUS_NAMES[self.corpus_name]:
+            self.retrievers.append(
+                MedRAGRetriever(
+                    embedding_model=self.embedding_model,
+                    corpus_name=self.corpus_name,
+                    db_dir=self.db_dir,
+                    device=self.device,
+                    index_gpus=self.index_gpus,
+                )
+            )
+
+        self.docExt = MedRAGDocExtractor(
+            db_dir=self.db_dir, corpus_name=self.corpus_name
+        )
+
+    def retrieve(
+        self,
+        questions,
+        k=32,
+        batch_size=128,
+    ):
+        single = isinstance(questions, str)
+        if single:
+            questions = [questions]
+
+        all_texts = [[]] * len(questions)
+        all_scores = [[]] * len(questions)
+
+        for i in range(len(CORPUS_NAMES[self.corpus_name])):
+            corpus_ids, corpus_scores = self.retrievers[i].retrieve(
+                questions, k=k, batch_size=batch_size
+            )
+            corpus_texts = [self.docExt.extract(ids) for ids in corpus_ids]
+            all_texts = [
+                result[0] + result[1] for result in zip(all_texts, corpus_texts)
+            ]
+            all_scores = [
+                result[0] + result[1] for result in zip(all_scores, corpus_scores)
+            ]
+
+        if single:
+            all_texts = all_texts[0]
+            all_scores = all_scores[0]
+
+        return all_texts, all_scores
+
+
+class MedRAGDocExtractor:
+    def __init__(self, db_dir="./corpus", corpus_name="MedCorp"):
+        print("Initializing the document extractor...")
+
+        self.db_dir = db_dir
+        self.corpus_name = corpus_name
+
+        assert corpus_name in CORPUS_NAMES
+
+        id2text_path = os.path.join(
+            self.db_dir, "_".join([self.corpus_name, "id2text.json"])
+        )
+
+        if os.path.exists(id2text_path):
+            self.dict = json.load(open(id2text_path, encoding="utf-8"))
+        else:
+            self.dict = {}
+            for corpus in CORPUS_NAMES[self.corpus_name]:
+                for fname in tqdm.tqdm(
+                    sorted(os.listdir(os.path.join(self.db_dir, corpus, "chunk")))
+                ):
+                    if (
+                        open(
+                            os.path.join(self.db_dir, corpus, "chunk", fname),
+                            encoding="utf-8",
+                        )
+                        .read()
+                        .strip()
+                        == ""
+                    ):
+                        continue
+                    for i, line in enumerate(
+                        open(
+                            os.path.join(self.db_dir, corpus, "chunk", fname),
+                            encoding="utf-8",
+                        )
+                        .read()
+                        .strip()
+                        .split("\n")
+                    ):
+                        item = json.loads(line)
+                        _ = item.pop("contents", None)
+                        # assert item["id"] not in self.dict
+                        self.dict[item["id"]] = item
+            with open(
+                os.path.join(self.db_dir, "_".join([self.corpus_name, "id2text.json"])),
+                "w",
+                encoding="utf-8",
+            ) as f:
+                json.dump(self.dict, f)
+        print("Initialization finished!")
+
+    def extract(self, ids):
+        output = []
+        for i in ids:
+            item = self.dict[i] if type(i) == str else self.dict[i["id"]]
+            output.append(item)
+        return output
+
+
+if __name__ == "__main__":
+    retriever = MedRAGRetrieverSystem(
+        embedding_model="ncbi/MedCPT-Query-Encoder",
+        corpus_name="MedCorp",
+        db_dir="./corpus",
+        device="cuda"
+        index_gpus=None
     )
+    questions = [
+        "What is the treatment for hypertension?",
+        "What are the symptoms of diabetes?",
+    ]
+    ids, scores = retriever.retrieve(questions, k=5)
+    print("Retrieved IDs:", ids)
+    print("Scores:", scores)
