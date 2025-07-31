@@ -16,7 +16,17 @@
             "request": "launch",
             "program": "${file}",
             "console": "integratedTerminal",
-            "args": "${command:pickArgs}"
+            "args": "${command:pickArgs}",
+            "env": {
+                "CUDA_VISIBLE_DEVICES": "${input:CUDA}"
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "CUDA",
+            "type": "promptString",
+            "description": "Enter CUDA_VISIBLE_DEVICES",
         }
     ]
 }
