@@ -10,6 +10,7 @@ import faiss
 import regex
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
+import requests
 
 PROMPT_TEMPLATES = {
     "general": """History of present illness: 
@@ -51,7 +52,8 @@ TASK_TEMPLATES = {
 Task: Determine the 3 most appropriate diagnoses.
 Instructions:
 - Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context is provided, use it to inform your decision. Use only relevant information.
+- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
+- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
 - Identify the top 3 most probable/relevant diagnoses based on the provided information, ordered by their likelihood of being correct.
 - Respond with each diagnosis in a <diagnosis> tag. Separate by one newline.
 Example response:
@@ -62,7 +64,8 @@ Example response:
 Task: Determine the 3 most appropriate medical specialties.
 Instructions:
 - Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context is provided, use it to inform your decision. Use only relevant information.
+- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
+- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
 - Identify the top 3 most probable/relevant specialties based on the provided information, ordered by their likelihood of being correct.
 - Respond with each specialty in a <specialty> tag. Separate by one newline.
 Example response:
@@ -78,12 +81,12 @@ Task: Assign a triage level using the Emergency Severity Index (ESI), which rang
 5: Assign if the patient does not require any diagnostic or therapeutic interventions beyond a physical exam (e.g., no labs, imaging, or wound care).
 Instructions:
 - Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context is provided, use it to inform your decision. Use only relevant information.
+- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
+- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
 - Identify the most appropriate triage level based on the provided information.
 - Respond only with one <acuity> tag with an ESI level ranging from 1 to 5.
 Example response:
 <acuity>[integer 1-5]</acuity>""",
-    # "augment_rag_query": """You are a medical assistant who is helping with clinical decision support. Given a patient's information, generate 8 questions to retrieve relevant medical literature from a vector database. The database will only see the individual questions without context, so they must be descriptive, yet concise. Wrap each question in a <query>{QUERY}</query> tag and separate by one newline.""",
     "augment_rag_query": """You are a clinical decision support assistant with expertise in generating structured summaries and vector database queries based on patient information.
 Task 1: Generate a structured summary of the patient's information
 Instructions:
@@ -107,9 +110,9 @@ Headers:
 **Key Vitals & Labs:**
 **Imaging & Studies:**
 
-Task 2: Generate 8 clinically relevant questions to retrieve relevant medical literature from a vector database.
+Task 2: Generate 5 clinically relevant questions to retrieve relevant medical literature from a vector database.
 Instructions:
-- Generate 8 questions to retrieve documents that would help with clinical decision-making.
+- Generate 5 questions to retrieve documents that would help with clinical decision-making.
 - Must be descriptive, yet concise as the database will only see the individual questions without context.
 - Wrap each question in a <query> tag and separate by one newline.
 """,
@@ -139,6 +142,8 @@ class MedLLM:
         corpus_name="MedCorp",
         index_gpus=None,
         rag_query_augmentation=True,
+        rag_server_url: str | None = "http://127.0.0.1:8000",
+        rag_remote: bool = False,
     ):
         self.model_name = model_name
         self.rag = rag
@@ -154,6 +159,8 @@ class MedLLM:
         self.corpus_name = corpus_name
         self.index_gpus = index_gpus
         self.rag_query_augmentation = rag_query_augmentation
+        self.rag_server_url = rag_server_url
+        self.rag_remote = rag_remote
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_name,
@@ -171,11 +178,15 @@ class MedLLM:
         # )
 
         if self.rag:
-            self.retriever = MedRAGRetrieverSystem(
-                corpus_name=self.corpus_name,
-                db_dir=self.corpus_dir,
-                index_gpus=self.index_gpus,
-            )
+            if self.rag_remote:
+                self.retriever = RemoteMedRAGRetrieverSystem(server_url=self.rag_server_url or "http://127.0.0.1:8000")
+            else:
+                self.retriever = MedRAGRetrieverSystem(
+                    embedding_model="ncbi/MedCPT-Query-Encoder",
+                    corpus_name=self.corpus_name,
+                    db_dir=self.corpus_dir,
+                    index_gpus=self.index_gpus,
+                )
             self.reranker = MedRAGReranker()
 
     def _generate(self, prompts: list | list[list]) -> list[str | None]:
@@ -261,6 +272,7 @@ class MedLLM:
     def _format_medrag(self, documents: list[dict]) -> str:
         result = ""
         for i, document in enumerate(documents):
+            result += f"Query: {document[2]}\n"
             result += f"Document {i}: {document[0]['title']}\n"
             result += f"Content: {document[0]['content']}\n\n"
         return result
@@ -289,7 +301,7 @@ class MedLLM:
                     )
                 context = self._medrag_retrieve(
                     rag_inputs,
-                    k=32,
+                    k=8,
                     batch_size=128,
                     augment_system_prompt="augment_rag_query",
                 )
@@ -315,7 +327,7 @@ class MedLLM:
                     )
                 context = self._medrag_retrieve(
                     rag_inputs,
-                    k=32,
+                    k=8,
                     batch_size=128,
                     augment_system_prompt="augment_rag_query",
                 )
@@ -465,7 +477,7 @@ class MedLLM:
         k: int = 32,
         batch_size: int = 128,
         augment_system_prompt="augment_rag_query",
-        query_with_summary: bool = True, # TODO
+        query_with_summary: bool = True,
         **kwargs,
     ) -> list[dict] | list[list[dict]]:
         assert self.retriever
@@ -493,7 +505,7 @@ class MedLLM:
                                 *(
                                     self.retriever.retrieve(
                                         augmented_queries,
-                                        k=k,
+                                        k=32,
                                         batch_size=batch_size,
                                         **kwargs,
                                     )
@@ -694,6 +706,7 @@ class MedRAGRetrieverSystem:
         device=None,
         index_gpus=None,
     ):
+        print("Initializing MedRAG Retriever System...")
         self.embedding_model = embedding_model
         self.corpus_name = corpus_name
         self.db_dir = db_dir
@@ -725,6 +738,7 @@ class MedRAGRetrieverSystem:
         self.docExt = MedRAGDocExtractor(
             db_dir=self.db_dir, corpus_name=self.corpus_name
         )
+        print("Finished initializing MedRAG Retriever System")
 
     def retrieve(self, questions, k=32, batch_size=128, **kwargs):
         single = isinstance(questions, str)
@@ -813,6 +827,28 @@ class MedRAGDocExtractor:
         return output
 
 
+class RemoteMedRAGRetrieverSystem:
+    def __init__(self, server_url: str = "http://127.0.0.1:8000"):
+        self.server_url = server_url.rstrip("/")
+
+    def retrieve(self, questions, k=32, batch_size=128, **kwargs):
+        single = isinstance(questions, str)
+        if single:
+            questions = [questions]
+        resp = requests.post(
+            f"{self.server_url}/retrieve",
+            json={"queries": questions, "k": k, "batch_size": batch_size},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        texts = data["texts"]
+        scores = data["scores"]
+        if single:
+            texts = texts[0]
+            scores = scores[0]
+        return texts, scores
+
+
 if __name__ == "__main__":
     medllm = MedLLM(
         model_name="Qwen/Qwen3-8B",
@@ -825,6 +861,7 @@ if __name__ == "__main__":
         rag_query_augmentation=True,
         thinking=True,
         max_new_tokens=32768,
+        rag_remote=True,
     )
     df = pd.read_csv("./MIMIC-IV-Ext-Diagnosis.csv")
     df = df[["HPI", "patient_info", "initial_vitals"]].dropna()
