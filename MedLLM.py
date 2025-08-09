@@ -8,7 +8,7 @@ import os
 import json
 import faiss
 import regex
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
 
 PROMPT_TEMPLATES = {
@@ -83,7 +83,36 @@ Instructions:
 - Respond only with one <acuity> tag with an ESI level ranging from 1 to 5.
 Example response:
 <acuity>[integer 1-5]</acuity>""",
-    "augment_rag_query": """You are a medical assistant who is helping with clinical decision support. Given a patient's information, generate 8 questions to retrieve relevant medical literature from a vector database. The database will only see the individual questions without context, so they must be descriptive, yet concise. Wrap each question in a <query>{QUERY}</query> tag and separate by one newline.""",
+    # "augment_rag_query": """You are a medical assistant who is helping with clinical decision support. Given a patient's information, generate 8 questions to retrieve relevant medical literature from a vector database. The database will only see the individual questions without context, so they must be descriptive, yet concise. Wrap each question in a <query>{QUERY}</query> tag and separate by one newline.""",
+    "augment_rag_query": """You are a clinical decision support assistant with expertise in generating structured summaries and vector database queries based on patient information.
+Task 1: Generate a structured summary of the patient's information
+Instructions:
+- Generate a structured summary that captures the key aspects of the patient's case.
+- Must use the following headers exactly (including asterisks).
+- If no information is available for a header, write "None mentioned."
+- Do not guess values not mentioned. You may infer commonly implied negatives or risk factors (e.g., "No smoking history" if suggestive).
+- The content should be comprehensive yet succinct. Do not fix the length; capture all medically relevant details.
+- Use full medical terminology; expand any ambiguous acronyms.
+- For all numerical values, briefly interpret their clinical meaning by adding a short qualifier phrase. (e.g., "Normal blood pressure", "Elderly", "High fever")
+- After each header, insert a single newline. Between sections, insert two newlines.
+- List content as bullet points using "- " at the start of each line.
+- Wrap the entire summary in a <summary> tag.
+Headers:
+**Demographics:**
+**Chief Complaint**
+**HPI Summary:**
+**Key Symptoms:**
+**Relevant Past Medical & Social History:**
+**Relevant Medications & Allergies:**
+**Key Vitals & Labs:**
+**Imaging & Studies:**
+
+Task 2: Generate 8 clinically relevant questions to retrieve relevant medical literature from a vector database.
+Instructions:
+- Generate 8 questions to retrieve documents that would help with clinical decision-making.
+- Must be descriptive, yet concise as the database will only see the individual questions without context.
+- Wrap each question in a <query> tag and separate by one newline.
+""",
 }
 
 CORPUS_NAMES = {
@@ -147,6 +176,7 @@ class MedLLM:
                 db_dir=self.corpus_dir,
                 index_gpus=self.index_gpus,
             )
+            self.reranker = MedRAGReranker()
 
     def _generate(self, prompts: list | list[list]) -> list[str | None]:
         single = False
@@ -228,6 +258,13 @@ class MedLLM:
             output_content = response.strip()
         return output_content, thinking_content
 
+    def _format_medrag(self, documents: list[dict]) -> str:
+        result = ""
+        for i, document in enumerate(documents):
+            result += f"Document {i}: {document[0]['title']}\n"
+            result += f"Content: {document[0]['content']}\n\n"
+        return result
+
     def _predict_task(
         self, patient_info, task: str, scenario: str = "clinical"
     ) -> list[tuple[str | None, str | None]]:
@@ -246,7 +283,7 @@ class MedLLM:
                 rag_inputs = []
                 for _, row in patient_info.iterrows():
                     rag_inputs.append(
-                        self._build_prompt(row, system_prompt, user_prompt)[1][
+                        self._build_prompt(row, system_prompt, PROMPT_TEMPLATES[scenario])[1][
                             "content"
                         ]
                     )
@@ -256,6 +293,7 @@ class MedLLM:
                     batch_size=128,
                     augment_system_prompt="augment_rag_query",
                 )
+                context = [self._format_medrag(documents) for documents in context]  # type: ignore
             for i, row in enumerate(patient_info.iterrows()):
                 inputs.append(
                     self._build_prompt(
@@ -281,6 +319,7 @@ class MedLLM:
                     batch_size=128,
                     augment_system_prompt="augment_rag_query",
                 )
+                context = [self._format_medrag(documents) for documents in context]  # type: ignore
             for i, item in enumerate(patient_info):
                 if not isinstance(item, (dict, pd.Series)):
                     raise ValueError("List elements must be dict or Series")
@@ -385,9 +424,18 @@ class MedLLM:
             return []
         return queries
 
+    def _parse_structured_summary(self, query: str) -> str | None:
+        summary = regex.search(r"<summary>(.*?)</summary>", query, flags=regex.DOTALL)
+        if summary:
+            return summary.group(1).strip()
+        return None
+
     def _augment_rag_query(
         self, questions: str | list[str], augment_system_prompt="augment_rag_query"
-    ) -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+    ) -> (
+        list[tuple[tuple[list[str], str | None], str | None]]
+        | tuple[tuple[list[str], str | None], str | None]
+    ):
         single = False
         if isinstance(questions, str):
             questions = [questions]
@@ -396,52 +444,109 @@ class MedLLM:
         for question in questions:
             inputs.append(
                 [
-                    {"role": "system", "content": TASK_TEMPLATES[augment_system_prompt]},
+                    {
+                        "role": "system",
+                        "content": TASK_TEMPLATES[augment_system_prompt],
+                    },
                     {"role": "user", "content": question},
                 ]
             )
         results = self._generate(inputs)
 
-        augmented_questions, thinkings = zip(
-            *[self._separate_thinking(res) for res in results]
-        )
-        augmented_questions = [
-            self._parse_augmented_rag_query(q) for q in augmented_questions
-        ]
-        results = list(zip(augmented_questions, thinkings))
+        contents, thinkings = zip(*[self._separate_thinking(res) for res in results])
+        augmented_queries = [self._parse_augmented_rag_query(q) for q in contents]
+        structured_summaries = [self._parse_structured_summary(q) for q in contents]
+        results = list(zip(zip(augmented_queries, structured_summaries), thinkings))
         return results[0] if single else results
 
     def _medrag_retrieve(
         self,
-        questions: str | list[str],
+        queries: str | list[str],
         k: int = 32,
         batch_size: int = 128,
         augment_system_prompt="augment_rag_query",
+        query_with_summary: bool = True, # TODO
         **kwargs,
-    ) -> list[str] | list[list[str]]:
+    ) -> list[dict] | list[list[dict]]:
         assert self.retriever
         single = False
-        if isinstance(questions, str):
-            questions = [questions]
+        if isinstance(queries, str):
+            queries = [queries]
             single = True
         if self.rag_query_augmentation:
-            all_augmented_questions = self._augment_rag_query(
-                questions, augment_system_prompt=augment_system_prompt
+            results = self._augment_rag_query(
+                queries, augment_system_prompt=augment_system_prompt
             )
-            assert isinstance(all_augmented_questions, list)
-            docs = [
-                sum(
-                    self.retriever.retrieve(
-                        augmented_questions, k=k, batch_size=batch_size, **kwargs
-                    )[0],
-                    [],
+            assert isinstance(results, list)
+            queries_summaries, thinkings = zip(*results)
+            thinkings = list(thinkings)
+            all_augmented_queries, structured_summaries = zip(*queries_summaries)
+            all_augmented_queries = list(all_augmented_queries)
+            structured_summaries = list(structured_summaries)
+            all_query_docs = [
+                dict(
+                    zip(
+                        augmented_queries,
+                        [
+                            doc_score[0]
+                            for doc_score in zip(
+                                *(
+                                    self.retriever.retrieve(
+                                        augmented_queries,
+                                        k=k,
+                                        batch_size=batch_size,
+                                        **kwargs,
+                                    )
+                                )
+                            )
+                        ],
+                    )
                 )
-                for augmented_questions, _ in all_augmented_questions
+                for augmented_queries in all_augmented_queries
             ]
-            return docs
+            all_scores_docs = []
+            for query_docs, structured_summary in tqdm.tqdm(
+                list(zip(all_query_docs, structured_summaries)),
+                desc="Reranking",
+                unit="patient",
+            ):
+                scores_docs = []
+                for query in query_docs:
+                    full_query = (
+                        structured_summary + "\n" + query
+                        if query_with_summary
+                        else query
+                    )
+                    contents = [doc["content"] for doc in query_docs[query]]
+                    scores_docs.extend(
+                        list(
+                            zip(
+                                query_docs[query],
+                                self.reranker.predict(
+                                    [(full_query, content) for content in contents],
+                                    batch_size=batch_size,
+                                    **kwargs,
+                                ),
+                                [query] * len(query_docs[query]),
+                            )
+                        )
+                    )
+                scores_docs.sort(key=lambda x: x[1], reverse=True)
+                seen = set()
+                unique_docs = []
+                for doc, score, query in scores_docs:
+                    doc_id = (
+                        doc["id"] if isinstance(doc, dict) and "id" in doc else str(doc)
+                    )
+                    if doc_id not in seen:
+                        seen.add(doc_id)
+                        unique_docs.append((doc, score, query))
+                scores_docs = unique_docs
+                all_scores_docs.append(scores_docs[0:k])
+            return all_scores_docs[0] if single else all_scores_docs
         else:
             docs = self.retriever.retrieve(
-                questions, k=k, batch_size=batch_size, **kwargs
+                queries, k=k, batch_size=batch_size, **kwargs
             )[0]
             return docs[0] if single else docs
 
@@ -489,6 +594,23 @@ class CustomizeSentenceTransformer(
         return [transformer_model, pooling_model]
 
 
+class MedRAGReranker:
+    def __init__(self, encoder_model="ncbi/MedCPT-Cross-Encoder", device=None):
+        self.encoder_model = encoder_model
+        self.device = (
+            device
+            if device is not None
+            else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        self.encoder = CrossEncoder(self.encoder_model, device=self.device)
+        self.encoder.eval()
+
+    def predict(self, pairs, batch_size=32, **kwargs):
+        with torch.no_grad():
+            ranks = self.encoder.predict(pairs, batch_size=batch_size, **kwargs)
+        return ranks
+
+
 class MedRAGRetriever:
     def __init__(
         self,
@@ -533,17 +655,17 @@ class MedRAGRetriever:
             self.index = faiss.index_cpu_to_gpu_multiple_py(
                 res, self.index, co=co, gpus=device_ids
             )
-        self.embedding_model = CustomizeSentenceTransformer(
+        self.embedder = CustomizeSentenceTransformer(
             self.embedding_model, device=self.device
         )
-        self.embedding_model.eval()
+        self.embedder.eval()
 
     def retrieve(self, questions, k=32, batch_size=128, **kwargs):
         single = isinstance(questions, str)
         if single:
             questions = [questions]
         with torch.no_grad():
-            query_embeds = self.embedding_model.encode(
+            query_embeds = self.embedder.encode(
                 questions, batch_size=batch_size, **kwargs
             )
         result = self.index.search(query_embeds, k=k)
@@ -693,13 +815,13 @@ class MedRAGDocExtractor:
 
 if __name__ == "__main__":
     medllm = MedLLM(
-        model_name="Qwen/Qwen3-4B",
+        model_name="Qwen/Qwen3-8B",
         rag=True,
         device_map="cuda:0",
         corpus_dir="./MedRAG/corpus",
         batch_size=32,
-        corpus_name="MedText",
-        index_gpus=[1, 2, 3],
+        corpus_name="MedCorp",
+        index_gpus=[1, 2, 3, 4],
         rag_query_augmentation=True,
         thinking=True,
         max_new_tokens=32768,
@@ -707,6 +829,5 @@ if __name__ == "__main__":
     df = pd.read_csv("./MIMIC-IV-Ext-Diagnosis.csv")
     df = df[["HPI", "patient_info", "initial_vitals"]].dropna()
     df = df.head(10)
-    results, thinking = medllm.predict_diagnosis(df, scenario="clinical")
+    results = medllm.predict_diagnosis(df, scenario="clinical")
     print("Results:", results)
-    print("Thinking:", thinking)
