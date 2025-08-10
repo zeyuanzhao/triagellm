@@ -11,6 +11,7 @@ import regex
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
 import requests
+import argparse
 
 PROMPT_TEMPLATES = {
     "general": """History of present illness: 
@@ -135,9 +136,9 @@ class MedLLM:
         rag=False,
         device_map=None,
         torch_dtype="auto",
-        corpus_dir="./corpus",
+        corpus_dir="./MedRAG/corpus",
         max_new_tokens=32768,
-        thinking=True,
+        thinking=False,
         batch_size=32,
         corpus_name="MedCorp",
         index_gpus=None,
@@ -179,7 +180,9 @@ class MedLLM:
 
         if self.rag:
             if self.rag_remote:
-                self.retriever = RemoteMedRAGRetrieverSystem(server_url=self.rag_server_url or "http://127.0.0.1:8000")
+                self.retriever = RemoteMedRAGRetrieverSystem(
+                    server_url=self.rag_server_url or "http://127.0.0.1:8000"
+                )
             else:
                 self.retriever = MedRAGRetrieverSystem(
                     embedding_model="ncbi/MedCPT-Query-Encoder",
@@ -295,9 +298,9 @@ class MedLLM:
                 rag_inputs = []
                 for _, row in patient_info.iterrows():
                     rag_inputs.append(
-                        self._build_prompt(row, system_prompt, PROMPT_TEMPLATES[scenario])[1][
-                            "content"
-                        ]
+                        self._build_prompt(
+                            row, system_prompt, PROMPT_TEMPLATES[scenario]
+                        )[1]["content"]
                     )
                 context = self._medrag_retrieve(
                     rag_inputs,
@@ -566,7 +569,6 @@ class MedLLM:
 class CustomizeSentenceTransformer(
     SentenceTransformer
 ):  # Change the default pooling from "MEAN" to "CLS"
-
     def _load_auto_model(self, model_name_or_path, *args, **kwargs):
         """
         Creates a simple Transformer + CLS Pooling model and returns the modules
@@ -849,7 +851,7 @@ class RemoteMedRAGRetrieverSystem:
         return texts, scores
 
 
-if __name__ == "__main__":
+def test():
     medllm = MedLLM(
         model_name="Qwen/Qwen3-8B",
         rag=True,
@@ -864,7 +866,168 @@ if __name__ == "__main__":
         rag_remote=True,
     )
     df = pd.read_csv("./MIMIC-IV-Ext-Diagnosis.csv")
-    df = df[["HPI", "patient_info", "initial_vitals"]].dropna()
+    df = df[["HPI", "patient_info", "initial_vitals", "gt_diagnosis"]].dropna()
     df = df.head(10)
     results = medllm.predict_diagnosis(df, scenario="clinical")
-    print("Results:", results)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run MedLLM")
+    parser.add_argument("task", type=str, choices=["triage", "specialty", "diagnosis"])
+    parser.add_argument(
+        "--clinical",
+        action="store_true",
+        help="Use clinical scenario (default)",
+    )
+    parser.add_argument(
+        "--general",
+        action="store_true",
+        help="Use general scenario",
+    )
+    parser.add_argument(
+        "--rag",
+        action="store_true",
+        help="Use RAG retrieval",
+    )
+    parser.add_argument(
+        "--rag-remote",
+        action="store_true",
+        help="Use remote RAG retrieval",
+    )
+    parser.add_argument(
+        "--rag-server-url",
+        type=str,
+        help="URL of the RAG server",
+    )
+    parser.add_argument(
+        "--model-name",
+        type=str,
+        help="Model name",
+    )
+    parser.add_argument(
+        "--device-map",
+        type=str,
+        help="Device map",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        help="Batch size",
+    )
+    parser.add_argument(
+        "--index-gpus",
+        type=int,
+        nargs="*",
+        help="List of GPU indices to use for indexing",
+    )
+    parser.add_argument(
+        "--corpus-dir",
+        type=str,
+        help="Directory containing the corpus",
+    )
+    parser.add_argument(
+        "--corpus-name",
+        type=str,
+        choices=list(CORPUS_NAMES.keys()),
+        help="Name of the corpus to use",
+    )
+    parser.add_argument(
+        "-n",
+        "--num-samples",
+        type=int,
+        default=None,
+        help="Number of predictions",
+    )
+    parser.add_argument(
+        "--thinking",
+        action="store_true",
+        help="Enable thinking",
+    )
+
+    args = parser.parse_args()
+
+    if args.clinical and args.general:
+        parser.error("Cannot use both clinical and general scenarios.")
+    scenario = (
+        "clinical" if args.clinical else ("general" if args.general else "clinical")
+    )
+
+    task = args.task
+    num_samples = args.num_samples
+    kwargs = {}
+    for key, value in vars(args).items():
+        if value is not None and key not in [
+            "task",
+            "clinical",
+            "general",
+            "num_samples",
+        ]:
+            kwargs[key.replace("-", "_")] = value
+    medllm = MedLLM(**kwargs)
+
+    col_base = (
+        ("medrag_" if medllm.rag else "")
+        + medllm.model_name.replace("-", "_").split("/")[-1].strip()
+        + f"_{task}_"
+        + scenario
+    )
+    data_filename = f"MIMIC-IV-Ext-{task.capitalize()}.csv"
+    thinking_filename = f"df_{task}_{scenario}.csv"
+    input_df = pd.read_csv(data_filename)
+    input_df = input_df.head(num_samples) if num_samples else input_df
+
+    if task == "triage":
+        run_outputs = medllm.predict_triage(input_df, scenario=scenario)
+    elif task == "specialty":
+        run_outputs = medllm.predict_specialty(input_df, scenario=scenario)
+    elif task == "diagnosis":
+        run_outputs = medllm.predict_diagnosis(input_df, scenario=scenario)
+    else:
+        raise ValueError(f"Unknown task: {task}")
+    if not isinstance(run_outputs, list):
+        run_outputs = [run_outputs]
+    preds = [res[0] for res in run_outputs]
+    run_thinkings = [res[1] for res in run_outputs]
+
+    if "stay_id" not in input_df.columns:
+        raise ValueError("Required column 'stay_id' not found in input DataFrame.")
+
+    merged_df = pd.read_csv(data_filename)
+    if "stay_id" not in merged_df.columns:
+        raise ValueError(f"Required column 'stay_id' not found in {data_filename}.")
+    if os.path.exists(thinking_filename):
+        _thinking_cols_df = pd.read_csv(thinking_filename)
+    else:
+        _thinking_cols_df = pd.DataFrame(columns=["stay_id"]) 
+    suffix = 0
+    col_name = col_base
+    thinking_col = col_base + "_thinking"
+    existing_cols = set(merged_df.columns).union(set(_thinking_cols_df.columns))
+    while (col_name in existing_cols) or (thinking_col in existing_cols):
+        suffix += 1
+        col_name = f"{col_base}_{suffix}"
+        thinking_col = f"{col_base}_{suffix}_thinking"
+    pred_df = pd.DataFrame({
+        "stay_id": input_df["stay_id"].values,
+        col_name: preds,
+        thinking_col: run_thinkings,
+    })
+
+    merged_df = merged_df.merge(pred_df[["stay_id", col_name]], on="stay_id", how="left")
+
+    if os.path.exists(thinking_filename):
+        thinking_df = pd.read_csv(thinking_filename)
+    else:
+        thinking_df = merged_df[["stay_id"]].copy()
+    if "stay_id" not in thinking_df.columns:
+        raise ValueError(f"Required column 'stay_id' not found in {thinking_filename}.")
+    thinking_df = thinking_df.merge(
+        pred_df[["stay_id", col_name, thinking_col]],
+        on="stay_id",
+        how="left",
+    )
+
+    merged_df.to_csv(data_filename, index=False)
+    thinking_df.to_csv(thinking_filename, index=False)
+
+# diagnosis --clinical --rag --rag-remote --model-name Qwen/Qwen3-8B --device-map cuda:0 --corpus-name MedCorp -n 20 --thinking

@@ -29,5 +29,5 @@ async def startup_event():
 @app.post("/retrieve")
 async def retrieve(req: RetrieveRequest):
     async with lock:
-        texts, scores = retriever_system.retrieve(req.queries, k=req.k, batch_size=req.batch_size)
+        texts, scores = retriever_system.retrieve(req.queries, k=req.k, batch_size=req.batch_size) # type: ignore
     return {"texts": texts, "scores": scores}
