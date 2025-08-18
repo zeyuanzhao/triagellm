@@ -12,112 +12,8 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
 import requests
 import argparse
+from src.templates import SYSTEM_TEMPLATES
 
-PROMPT_TEMPLATES = {
-    "general": """History of present illness: 
-{hpi}
-====
-Personal information: 
-{patient_info}""",
-    "clinical": """History of present illness: 
-{hpi}
-====
-Personal information: 
-{patient_info}
-====
-Initial vitals:
-{initial_vitals}.""",
-    "context_general": """History of present illness: 
-{hpi}
-====
-Personal information: 
-{patient_info}
-====
-RAG context:
-{context}""",
-    "context_clinical": """History of present illness: 
-{hpi}
-====
-Personal information: 
-{patient_info}
-====
-Initial vitals:
-{initial_vitals}.
-====
-RAG context:
-{context}""",
-}
-
-TASK_TEMPLATES = {
-    "diagnosis": """You are an experienced healthcare professional with expertise in determining the most appropriate diagnoses based on a patient's information.
-Task: Determine the 3 most appropriate diagnoses.
-Instructions:
-- Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
-- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
-- Identify the top 3 most probable/relevant diagnoses based on the provided information, ordered by their likelihood of being correct.
-- Respond with each diagnosis in a <diagnosis> tag. Separate by one newline.
-Example response:
-<diagnosis>Diagnosis 1</diagnosis>
-<diagnosis>Diagnosis 2</diagnosis>
-<diagnosis>Diagnosis 3</diagnosis>""",
-    "specialty": """You are an experienced healthcare professional with expertise in determining the most appropriate medical specialty based on a patient's information.
-Task: Determine the 3 most appropriate medical specialties.
-Instructions:
-- Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
-- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
-- Identify the top 3 most probable/relevant specialties based on the provided information, ordered by their likelihood of being correct.
-- Respond with each specialty in a <specialty> tag. Separate by one newline.
-Example response:
-<specialty>Specialty 1</specialty>
-<specialty>Specialty 2</specialty>
-<specialty>Specialty 3</specialty>""",
-    "triage": """You are a nurse with emergency and triage experience. You have expertise in determining the most appropriate triage level using the patient's information.
-Task: Assign a triage level using the Emergency Severity Index (ESI), which ranges from ESI level 1 (highest acuity) to ESI level 5 (lowest acuity):
-1: Assign if the patient requires immediate lifesaving intervention.
-2: Assign if the patient is in a high-risk situation (e.g., confused, lethargic, disoriented, or experiencing severe pain/distress).
-3: Assign if the patient requires two or more diagnostic or therapeutic interventions and their vital signs are within acceptable limits for non-urgent care.
-4: Assign if the patient requires one diagnostic or therapeutic intervention (e.g., lab test, imaging, or EKG).
-5: Assign if the patient does not require any diagnostic or therapeutic interventions beyond a physical exam (e.g., no labs, imaging, or wound care).
-Instructions:
-- Analyze the patient's history of present illness, personal information, and initial vitals carefully.
-- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
-- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
-- Identify the most appropriate triage level based on the provided information.
-- Respond only with one <acuity> tag with an ESI level ranging from 1 to 5.
-Example response:
-<acuity>[integer 1-5]</acuity>""",
-    "augment_rag_query": """You are a clinical decision support assistant with expertise in generating structured summaries and vector database queries based on patient information.
-Task 1: Generate a structured summary of the patient's information
-Instructions:
-- Generate a structured summary that captures the key aspects of the patient's case.
-- Must use the following headers exactly (including asterisks).
-- If no information is available for a header, write "None mentioned."
-- Do not guess values not mentioned. You may infer commonly implied negatives or risk factors (e.g., "No smoking history" if suggestive).
-- The content should be comprehensive yet succinct. Do not fix the length; capture all medically relevant details.
-- Use full medical terminology; expand any ambiguous acronyms.
-- For all numerical values, briefly interpret their clinical meaning by adding a short qualifier phrase. (e.g., "Normal blood pressure", "Elderly", "High fever")
-- After each header, insert a single newline. Between sections, insert two newlines.
-- List content as bullet points using "- " at the start of each line.
-- Wrap the entire summary in a <summary> tag.
-Headers:
-**Demographics:**
-**Chief Complaint**
-**HPI Summary:**
-**Key Symptoms:**
-**Relevant Past Medical & Social History:**
-**Relevant Medications & Allergies:**
-**Key Vitals & Labs:**
-**Imaging & Studies:**
-
-Task 2: Generate 5 clinically relevant questions to retrieve relevant medical literature from a vector database.
-Instructions:
-- Generate 5 questions to retrieve documents that would help with clinical decision-making.
-- Must be descriptive, yet concise as the database will only see the individual questions without context.
-- Wrap each question in a <query> tag and separate by one newline.
-""",
-}
 
 CORPUS_NAMES = {
     "PubMed": ["pubmed"],
@@ -264,19 +160,19 @@ class MedLLM:
         print(f"Samples/sec: {len(prompts) / elapsed:.2f}")
         return results[0] if single else results
 
-    def _build_prompt(
-        self, sample, system_prompt, user_prompt, context=None
-    ) -> list[dict]:
+    def _build_user_prompt(self, fields: dict[str, str]) -> str:
+        res = "\n\n".join(
+            [f"==== {field} ====\n{value}" for field, value in fields.items()]
+        )
+        return res
+
+    def _build_prompt(self, fields, system_template) -> list[dict]:
+        user_prompt = self._build_user_prompt(fields)
         return [
-            {"role": "system", "content": system_prompt},
+            {"role": "system", "content": SYSTEM_TEMPLATES[system_template]},
             {
                 "role": "user",
-                "content": user_prompt.format(
-                    hpi=sample.get("HPI", sample.get("hpi", "")),
-                    patient_info=sample.get("patient_info", ""),
-                    initial_vitals=sample.get("initial_vitals", ""),
-                    context=context if context else "",
-                ),
+                "content": user_prompt,
             },
         ]
 
@@ -305,77 +201,78 @@ class MedLLM:
             result += f"Content: {document[0]['content']}\n\n"
         return result
 
-    def _predict_task(
-        self, patient_info, task: str, scenario: str = "clinical"
-    ) -> list[tuple[str | None, str | None]]:
-        assert task in TASK_TEMPLATES, f"Task '{task}' does not exist."
-        assert scenario in PROMPT_TEMPLATES, f"Scenario '{scenario}' does not exist."
-
-        system_prompt = TASK_TEMPLATES[task]
-        user_prompt_name = "context_" + scenario if self.rag else scenario
-        user_prompt = PROMPT_TEMPLATES[user_prompt_name]
-
-        inputs = []
+    def _predict_task(self, patient_info, task: str) -> list[dict[str, str | None]]:
+        assert task in SYSTEM_TEMPLATES, f"Task '{task}' does not exist."
 
         if isinstance(patient_info, pd.DataFrame):
-            context = None
-            if self.rag:
-                rag_inputs = []
-                for _, row in patient_info.iterrows():
-                    rag_inputs.append(
-                        self._build_prompt(
-                            row, system_prompt, PROMPT_TEMPLATES[scenario]
-                        )[1]["content"]
-                    )
-                context = self._medrag_retrieve(
-                    rag_inputs,
-                    k=8,
-                    batch_size=128,
-                    augment_system_prompt="augment_rag_query",
-                )
-                context = [self._format_medrag(documents) for documents in context]  # type: ignore
-            for i, row in enumerate(patient_info.iterrows()):
-                inputs.append(
-                    self._build_prompt(
-                        row[1],
-                        system_prompt,
-                        user_prompt,
-                        context[i] if self.rag and context else None,
-                    )
-                )
-        elif isinstance(patient_info, list):
-            context = None
-            if self.rag:
-                rag_inputs = []
-                for item in patient_info:
-                    rag_inputs.append(
-                        self._build_prompt(item, system_prompt, user_prompt)[1][
-                            "content"
-                        ]
-                    )
-                context = self._medrag_retrieve(
-                    rag_inputs,
-                    k=8,
-                    batch_size=128,
-                    augment_system_prompt="augment_rag_query",
-                )
-                context = [self._format_medrag(documents) for documents in context]  # type: ignore
-            for i, item in enumerate(patient_info):
-                if not isinstance(item, (dict, pd.Series)):
-                    raise ValueError("List elements must be dict or Series")
-                inputs.append(
-                    self._build_prompt(
-                        item,
-                        system_prompt,
-                        user_prompt,
-                        context[i] if self.rag and context else None,
-                    )
-                )
-        else:
+            patient_info = [row for _, row in patient_info.iterrows()]
+        elif not isinstance(patient_info, list):
             raise ValueError("patient_info must be a DataFrame or list of dict/Series")
 
+        context = None
+        all_fields = []
+        for row in patient_info:
+            if task == "triage":
+                fields = {
+                    "Patient Info": row.get("patient_info", ""),
+                    "Initial Vitals": row.get("initial_vitals", ""),
+                    "Chief Complaint": row.get("chief_complaint", ""),
+                    "Pain Level (0-10)": row.get("pain", ""),
+                }
+            elif task == "specialty" or task == "diagnosis":
+                fields = {
+                    "Patient Info": row.get("patient_info", ""),
+                    "Initial Vitals": row.get("initial_vitals", ""),
+                    "Chief Complaint": row.get("chief_complaint", ""),
+                    "Pain Level (0-10)": row.get("pain", ""),
+                    "History of Present Illness": row.get("hpi", ""),
+                    "Past Medical History": row.get("pmh", ""),
+                    "Physical Exam": row.get("physical", ""),
+                }
+            else:
+                raise ValueError(f"Unknown task: {task}")
+            all_fields.append(fields)
+        if self.rag:
+            rag_inputs = []
+            for fields in all_fields:
+                rag_inputs.append(
+                    self._build_prompt(
+                        fields,
+                        task,
+                    )[
+                        1
+                    ]["content"]
+                )
+            context = self._medrag_retrieve(
+                rag_inputs,
+                k=8,
+                batch_size=128,
+                augment_system_prompt="augment_rag_query",
+            )
+            context = [self._format_medrag(documents) for documents in context]  # type: ignore
+            for i, fields in enumerate(all_fields):
+                fields["RAG Context"] = context[i]
+        inputs = []
+        for fields in all_fields:
+            inputs.append(
+                self._build_prompt(
+                    fields,
+                    task,
+                )
+            )
+
         results = self._generate(inputs)
-        results = [self._separate_thinking(res) for res in results]
+        results = [
+            {
+                **(
+                    (lambda x: {"content": x[0], "thinking": x[1]})(
+                        self._separate_thinking(res)
+                    )
+                ),
+                "input": inputs[i][1]["content"],
+            }
+            for i, res in enumerate(results)
+        ]
         return results
 
     def _parse_triage(self, triage: str | None) -> str | int:
@@ -389,18 +286,19 @@ class MedLLM:
             return "PARSING ERROR"
 
     def predict_triage(
-        self, patient_info, scenario: str = "clinical"
-    ) -> list[tuple[str | int, str | None]] | tuple[str | int, str | None]:
+        self, patient_info
+    ) -> list[dict[str, str | int]] | dict[str, str | int]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
             single = True
 
-        results = self._predict_task(patient_info, "triage", scenario)
+        results = self._predict_task(patient_info, "triage")
 
-        triages, thinkings = zip(*results)
-        triages = [self._parse_triage(triage) for triage in triages]
-        results = list(zip(triages, thinkings))
+        results = [
+            {**result, "content": self._parse_triage(result["content"])}
+            for result in results
+        ]
         return results[0] if single else results
 
     def _parse_specialty(self, specialty: str | None) -> list[str]:
@@ -416,18 +314,20 @@ class MedLLM:
             return ["PARSING ERROR"] * 3
 
     def predict_specialty(
-        self, patient_info, scenario: str = "clinical"
-    ) -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+        self, patient_info
+    ) -> list[dict[str, list[str]]] | dict[str, list[str]]:
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
             single = True
 
-        results = self._predict_task(patient_info, "specialty", scenario)
+        results = self._predict_task(patient_info, "specialty")
 
-        specialties, thinkings = zip(*results)
-        specialties = [self._parse_specialty(specialty) for specialty in specialties]
-        results = list(zip(specialties, thinkings))
+        results = [
+            {**result, "content": self._parse_specialty(result["content"])}
+            for result in results
+        ]
+
         return results[0] if single else results
 
     def _parse_diagnosis(self, diagnosis: str | None) -> list[str]:
@@ -443,18 +343,22 @@ class MedLLM:
             return ["PARSING ERROR"] * 3
 
     def predict_diagnosis(
-        self, patient_info, scenario: str = "clinical"
-    ) -> list[tuple[list[str], str | None]] | tuple[list[str], str | None]:
+        self, patient_info
+    ) -> (
+        list[dict[str, list[str]]] | dict[str, list[str]]
+    ):
         single = False
         if not isinstance(patient_info, (list, pd.DataFrame)):
             patient_info = [patient_info]
             single = True
 
-        results = self._predict_task(patient_info, "diagnosis", scenario)
+        results = self._predict_task(patient_info, "diagnosis")
 
-        diagnoses, thinkings = zip(*results)
-        diagnoses = [self._parse_diagnosis(diagnosis) for diagnosis in diagnoses]
-        results = list(zip(diagnoses, thinkings))
+        results = [
+            {**result, "content": self._parse_diagnosis(result["content"])}
+            for result in results
+        ]
+        
         return results[0] if single else results
 
     def _parse_augmented_rag_query(self, query: str) -> list[str]:
@@ -486,7 +390,7 @@ class MedLLM:
                 [
                     {
                         "role": "system",
-                        "content": TASK_TEMPLATES[augment_system_prompt],
+                        "content": SYSTEM_TEMPLATES[augment_system_prompt],
                     },
                     {"role": "user", "content": question},
                 ]
@@ -892,7 +796,7 @@ def test():
     df = pd.read_csv("./MIMIC-IV-Ext-Diagnosis.csv")
     df = df[["HPI", "patient_info", "initial_vitals", "gt_diagnosis"]].dropna()
     df = df.head(10)
-    results = medllm.predict_diagnosis(df, scenario="clinical")
+    results = medllm.predict_diagnosis(df)
 
 
 if __name__ == "__main__":
@@ -995,23 +899,23 @@ if __name__ == "__main__":
         + f"_{task}_"
         + scenario
     )
-    data_filename = f"MIMIC-IV-Ext-{task.capitalize()}.csv"
-    thinking_filename = f"df_{task}_{scenario}.csv"
+    data_filename = f"data/dataset_{task}.csv"
     input_df = pd.read_csv(data_filename)
     input_df = input_df.head(num_samples) if num_samples else input_df
 
     if task == "triage":
-        run_outputs = medllm.predict_triage(input_df, scenario=scenario)
+        run_outputs = medllm.predict_triage(input_df)
     elif task == "specialty":
-        run_outputs = medllm.predict_specialty(input_df, scenario=scenario)
+        run_outputs = medllm.predict_specialty(input_df)
     elif task == "diagnosis":
-        run_outputs = medllm.predict_diagnosis(input_df, scenario=scenario)
+        run_outputs = medllm.predict_diagnosis(input_df)
     else:
         raise ValueError(f"Unknown task: {task}")
     if not isinstance(run_outputs, list):
         run_outputs = [run_outputs]
-    preds = [res[0] for res in run_outputs]
-    run_thinkings = [res[1] for res in run_outputs]
+    contents = [res["content"] for res in run_outputs]
+    thinkings = [res["thinking"] for res in run_outputs]
+    inputs = [res["input"] for res in run_outputs]
 
     if "stay_id" not in input_df.columns:
         raise ValueError("Required column 'stay_id' not found in input DataFrame.")
@@ -1019,23 +923,22 @@ if __name__ == "__main__":
     merged_df = pd.read_csv(data_filename)
     if "stay_id" not in merged_df.columns:
         raise ValueError(f"Required column 'stay_id' not found in {data_filename}.")
-    if os.path.exists(thinking_filename):
-        _thinking_cols_df = pd.read_csv(thinking_filename)
-    else:
-        _thinking_cols_df = pd.DataFrame(columns=["stay_id"])
     suffix = 0
     col_name = col_base
-    thinking_col = col_base + "_thinking"
-    existing_cols = set(merged_df.columns).union(set(_thinking_cols_df.columns))
-    while (col_name in existing_cols) or (thinking_col in existing_cols):
+    thinkings_col = col_base + "_thinking"
+    inputs_col = col_base + "_input"
+    existing_cols = set(merged_df.columns)
+    while (col_name in existing_cols) or (thinkings_col in existing_cols) or (inputs_col in existing_cols):
         suffix += 1
         col_name = f"{col_base}_{suffix}"
-        thinking_col = f"{col_base}_{suffix}_thinking"
+        thinkings_col = f"{col_base}_thinking_{suffix}"
+        inputs_col = f"{col_base}_input_{suffix}"
     pred_df = pd.DataFrame(
         {
             "stay_id": input_df["stay_id"].values,
-            col_name: preds,
-            thinking_col: run_thinkings,
+            col_name: contents,
+            thinkings_col: thinkings,
+            inputs_col: inputs,
         }
     )
 
@@ -1043,19 +946,6 @@ if __name__ == "__main__":
         pred_df[["stay_id", col_name]], on="stay_id", how="left"
     )
 
-    if os.path.exists(thinking_filename):
-        thinking_df = pd.read_csv(thinking_filename)
-    else:
-        thinking_df = merged_df[["stay_id"]].copy()
-    if "stay_id" not in thinking_df.columns:
-        raise ValueError(f"Required column 'stay_id' not found in {thinking_filename}.")
-    thinking_df = thinking_df.merge(
-        pred_df[["stay_id", col_name, thinking_col]],
-        on="stay_id",
-        how="left",
-    )
-
     merged_df.to_csv(data_filename, index=False)
-    thinking_df.to_csv(thinking_filename, index=False)
 
 # diagnosis --clinical --rag --rag-remote --model-name Qwen/Qwen3-8B --device-map cuda:0 --corpus-name MedCorp -n 20 --thinking
