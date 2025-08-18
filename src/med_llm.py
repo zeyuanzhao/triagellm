@@ -12,7 +12,7 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
 import requests
 import argparse
-from src.templates import SYSTEM_TEMPLATES
+from templates import SYSTEM_TEMPLATES
 
 
 CORPUS_NAMES = {
@@ -127,9 +127,12 @@ class MedLLM:
                         use_cache=True,
                     )
                     for out_ids, in_ids in zip(output_ids, input_ids["input_ids"]):
-                        output_text = self.tokenizer.decode(
-                            out_ids[len(in_ids) :], skip_special_tokens=True
-                        )
+                        if "gpt-oss" in self.model_name:
+                            output_text = self.tokenizer.decode(out_ids[in_ids.shape[-1] - 2 :])
+                        else:
+                            output_text = self.tokenizer.decode(
+                                out_ids[len(in_ids) :], skip_special_tokens=True
+                            )
                         results.append(output_text)
                         total_tokens += len(out_ids) - len(in_ids)
 
@@ -142,7 +145,7 @@ class MedLLM:
                         torch.cuda.empty_cache()
                         current_batch_size = current_batch_size // 2
                         print(
-                            f"\nCUDA memory error. Reducing batch size to {current_batch_size} and retrying..."
+                            f"CUDA memory error. Reducing batch size to {current_batch_size} and retrying..."
                         )
 
                         if current_batch_size == 0:
@@ -177,21 +180,32 @@ class MedLLM:
         ]
 
     def _separate_thinking(self, response) -> tuple[str | None, str | None]:
-        if not self.thinking:
-            return response, None
-        thinking_pattern = r"<think>(.*?)</think>"
-        thinking_match = re.search(thinking_pattern, response, flags=re.DOTALL)
-        thinking_content = thinking_match.group(0).strip() if thinking_match else None
-        if thinking_match:
-            output_content = re.sub(
-                thinking_pattern, "", response, flags=re.DOTALL
-            ).strip()
-        elif not thinking_match and "<think>" in response:
-            thinking_content = response.strip()
-            output_content = None
+        if "gpt-oss" in self.model_name:
+            thinking_pattern = r"\<\|start\|\>assistant\<\|channel\|\>analysis\<\|message\|\>(.*?)\<\|end\|\>"
+            thinking_match = re.search(thinking_pattern, response, flags=re.DOTALL)
+            reasoning = None
+            output = None
+            if thinking_match:
+                reasoning = thinking_match.group(0).strip()
+            output_pattern = r"\<\|start\|\>assistant\<\|channel\|\>final\<\|message\|\>(.*?)\<\|return\|\>"
+            output_match = re.search(output_pattern, response, flags=re.DOTALL)
+            if output_match:
+                output = output_match.group(0).strip()
+            return output, reasoning
         else:
-            output_content = response.strip()
-        return output_content, thinking_content
+            thinking_pattern = r"<think>(.*?)</think>"
+            thinking_match = re.search(thinking_pattern, response, flags=re.DOTALL)
+            thinking_content = thinking_match.group(0).strip() if thinking_match else None
+            if thinking_match:
+                output_content = re.sub(
+                    thinking_pattern, "", response, flags=re.DOTALL
+                ).strip()
+            elif not thinking_match and "<think>" in response:
+                thinking_content = response.strip()
+                output_content = None
+            else:
+                output_content = response.strip()
+            return output_content, thinking_content
 
     def _format_medrag(self, documents: list[dict]) -> str:
         result = ""
@@ -218,6 +232,7 @@ class MedLLM:
                     "Initial Vitals": row.get("initial_vitals", ""),
                     "Chief Complaint": row.get("chief_complaint", ""),
                     "Pain Level (0-10)": row.get("pain", ""),
+                    "History of Present Illness": row.get("triage_hpi", ""),
                 }
             elif task == "specialty" or task == "diagnosis":
                 fields = {
@@ -803,16 +818,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run MedLLM")
     parser.add_argument("task", type=str, choices=["triage", "specialty", "diagnosis"])
     parser.add_argument(
-        "--clinical",
-        action="store_true",
-        help="Use clinical scenario (default)",
-    )
-    parser.add_argument(
-        "--general",
-        action="store_true",
-        help="Use general scenario",
-    )
-    parser.add_argument(
         "--rag",
         action="store_true",
         help="Use RAG retrieval",
@@ -874,34 +879,27 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    if args.clinical and args.general:
-        parser.error("Cannot use both clinical and general scenarios.")
-    scenario = (
-        "clinical" if args.clinical else ("general" if args.general else "clinical")
-    )
-
     task = args.task
     num_samples = args.num_samples
     kwargs = {}
     for key, value in vars(args).items():
         if value is not None and key not in [
             "task",
-            "clinical",
-            "general",
             "num_samples",
         ]:
             kwargs[key.replace("-", "_")] = value
-    medllm = MedLLM(**kwargs)
 
+
+    data_filename = f"data/test_{task}.csv"
+    input_df = pd.read_csv(data_filename)
+    input_df = input_df.head(num_samples) if num_samples else input_df
+
+    medllm = MedLLM(**kwargs)
     col_base = (
         ("medrag_" if medllm.rag else "")
         + medllm.model_name.replace("-", "_").split("/")[-1].strip()
-        + f"_{task}_"
-        + scenario
+        + f"_{task}"
     )
-    data_filename = f"data/dataset_{task}.csv"
-    input_df = pd.read_csv(data_filename)
-    input_df = input_df.head(num_samples) if num_samples else input_df
 
     if task == "triage":
         run_outputs = medllm.predict_triage(input_df)
@@ -943,9 +941,9 @@ if __name__ == "__main__":
     )
 
     merged_df = merged_df.merge(
-        pred_df[["stay_id", col_name]], on="stay_id", how="left"
+        pred_df, on="stay_id", how="left"
     )
 
     merged_df.to_csv(data_filename, index=False)
 
-# diagnosis --clinical --rag --rag-remote --model-name Qwen/Qwen3-8B --device-map cuda:0 --corpus-name MedCorp -n 20 --thinking
+# diagnosis --rag --rag-remote --model-name Qwen/Qwen3-8B --device-map cuda:0 --corpus-name MedCorp -n 20 --thinking

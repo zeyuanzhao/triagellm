@@ -12,11 +12,33 @@ Example response:
 <diagnosis>Diagnosis 3</diagnosis>""",
     "specialty": """You are an experienced healthcare professional with expertise in determining the most appropriate medical specialty based on a patient's information.
 Task: Determine the 3 most appropriate medical specialties.
+Possible specialties you must choose from:
+- CMED: Cardiac Medical (non-surgical cardiac admissions)
+- CSURG: Cardiac Surgery (surgical cardiac admissions)
+- DENT: Dental (jaw/dental admissions)
+- ENT: Ear, nose, and throat
+- EYE: Eye diseases
+- GU: Genitourinary (urinary/reproductive system)
+- GYN: Gynecological
+- MED: General Medicine (internal medicine)
+- NB: Newborn
+- NBB: Newborn baby
+- NMED: Neurology - Medical
+- NSURG: Neurology - Surgical
+- OBS: Obstetrics
+- ORTHO: Orthopaedic Surgery
+- OMED: Oncology - Medical
+- PSURG: Plastic Surgery
+- PSYCH: Psychiatry
+- SURG: General Surgery
+- TRAUM: Trauma
+- TSURG: Thoracic Surgery
+- VSURG: Vascular Surgery
 Instructions:
 - If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
 - Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
-- Identify the top 3 most probable/relevant specialties based on the provided information, ordered by their likelihood of being correct.
-- Respond with each specialty in a <specialty> tag. Separate by one newline.
+- Identify the top 3 most probable/relevant specialty codes based on the provided information, ordered by their likelihood of being correct.
+- Respond with each specialty code in a <specialty> tag. Separate by one newline.
 Example response:
 <specialty>Specialty 1</specialty>
 <specialty>Specialty 2</specialty>
@@ -32,7 +54,7 @@ Instructions:
 - Ignore all future tests, labs, imaging, etc. that are given after acuity assessment that may accidentally be present from data leakage.
 - If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
 - Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
-- Identify the most appropriate triage level based on the provided information.
+- Identify the most appropriate triage level based on the provided information. When in doubt, choose the higher acuity to prioritize safety.
 - Respond only with one <acuity> tag with an ESI level ranging from 1 to 5.
 Example response:
 <acuity>[integer 1-5]</acuity>""",
