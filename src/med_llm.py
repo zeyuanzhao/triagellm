@@ -226,7 +226,7 @@ class MedLLM:
         context = None
         all_fields = []
         for row in patient_info:
-            if task == "triage":
+            if "triage" in task:
                 fields = {
                     "Patient Info": row.get("patient_info", ""),
                     "Initial Vitals": row.get("initial_vitals", ""),
@@ -234,7 +234,7 @@ class MedLLM:
                     "Pain Level (0-10)": row.get("pain", ""),
                     "History of Present Illness": row.get("triage_hpi", ""),
                 }
-            elif task == "specialty" or task == "diagnosis":
+            elif "specialty" in task or "diagnosis" in task:
                 fields = {
                     "Patient Info": row.get("patient_info", ""),
                     "Initial Vitals": row.get("initial_vitals", ""),
@@ -316,17 +316,15 @@ class MedLLM:
         ]
         return results[0] if single else results
 
-    def _parse_specialty(self, specialty: str | None) -> list[str]:
+    def _parse_specialty(self, specialty: str | None) -> list[str] | None:
         if specialty is None:
-            return ["NO OUTPUT"] * 3
+            return None
         try:
-            spec1 = specialty.split("<specialty>")[1].split("</specialty>")[0]
-            spec2 = specialty.split("<specialty>")[2].split("</specialty>")[0]
-            spec3 = specialty.split("<specialty>")[3].split("</specialty>")[0]
-            return [spec1, spec2, spec3]
+            return regex.findall(r"<specialty>(.*?)</specialty>", specialty, flags=regex.DOTALL)
         except Exception as e:
             print(f"Error parsing specialty: {specialty}", f"{e}")
-            return ["PARSING ERROR"] * 3
+            return None
+
 
     def predict_specialty(
         self, patient_info
@@ -336,7 +334,7 @@ class MedLLM:
             patient_info = [patient_info]
             single = True
 
-        results = self._predict_task(patient_info, "specialty")
+        results = self._predict_task(patient_info, "specialty_single") # TODO
 
         results = [
             {**result, "content": self._parse_specialty(result["content"])}
@@ -345,17 +343,14 @@ class MedLLM:
 
         return results[0] if single else results
 
-    def _parse_diagnosis(self, diagnosis: str | None) -> list[str]:
+    def _parse_diagnosis(self, diagnosis: str | None) -> list[str] | None:
         if diagnosis is None:
-            return ["NO OUTPUT"] * 3
+            return None
         try:
-            diag1 = diagnosis.split("<diagnosis>")[1].split("</diagnosis>")[0]
-            diag2 = diagnosis.split("<diagnosis>")[2].split("</diagnosis>")[0]
-            diag3 = diagnosis.split("<diagnosis>")[3].split("</diagnosis>")[0]
-            return [diag1, diag2, diag3]
+            return regex.findall(r"<diagnosis>(.*?)</diagnosis>", diagnosis, flags=regex.DOTALL)
         except Exception as e:
             print(f"Error parsing diagnosis: {diagnosis}", f"{e}")
-            return ["PARSING ERROR"] * 3
+            return None
 
     def predict_diagnosis(
         self, patient_info

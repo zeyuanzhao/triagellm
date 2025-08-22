@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import List
 import asyncio
-from src.med_llm import MedRAGRetrieverSystem
+from med_llm import MedRAGRetrieverSystem
 
 app = FastAPI()
 lock = asyncio.Lock()

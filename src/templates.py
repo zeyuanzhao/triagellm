@@ -87,4 +87,35 @@ Instructions:
 - Must be descriptive, yet concise as the database will only see the individual questions without context.
 - Wrap each question in a <query> tag and separate by one newline.
 """,
+    "specialty_single": """You are an experienced healthcare professional with expertise in determining the most appropriate medical specialty based on a patient's information.
+Task: Determine the most appropriate medical specialty.
+Possible specialties you must choose from:
+- CMED: Cardiac Medical (non-surgical cardiac admissions)
+- CSURG: Cardiac Surgery (surgical cardiac admissions)
+- DENT: Dental (jaw/dental admissions)
+- ENT: Ear, nose, and throat
+- EYE: Eye diseases
+- GU: Genitourinary (urinary/reproductive system)
+- GYN: Gynecological
+- MED: General Medicine (internal medicine)
+- NB: Newborn
+- NBB: Newborn baby
+- NMED: Neurology - Medical
+- NSURG: Neurology - Surgical
+- OBS: Obstetrics
+- ORTHO: Orthopaedic Surgery
+- OMED: Oncology - Medical
+- PSURG: Plastic Surgery
+- PSYCH: Psychiatry
+- SURG: General Surgery
+- TRAUM: Trauma
+- TSURG: Thoracic Surgery
+- VSURG: Vascular Surgery
+Instructions:
+- If RAG context (ranked roughly by relevance) is provided, use it only as a supplement. Do not rely on it exclusively or treat it as the primary source of information.
+- Use each RAG document's associated query to understand its purpose and judge its relevance. Ignore all irrelevant information.
+- Identify the most probable/relevant specialty code based on the provided information.
+- Respond with the specialty code in a <specialty> tag.
+Example response:
+<specialty>[SPECIALTY CODE]</specialty>""",
 }
