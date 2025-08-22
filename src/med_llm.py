@@ -41,6 +41,7 @@ class MedLLM:
         rag_query_augmentation=True,
         rag_server_url: str | None = "http://127.0.0.1:8000",
         rag_remote: bool = False,
+        reasoning_effort = "high",
     ):
         self.model_name = model_name
         self.rag = rag
@@ -58,6 +59,7 @@ class MedLLM:
         self.rag_query_augmentation = rag_query_augmentation
         self.rag_server_url = rag_server_url
         self.rag_remote = rag_remote
+        self.reasoning_effort = reasoning_effort
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_name,
@@ -113,6 +115,7 @@ class MedLLM:
                         add_generation_prompt=True,
                         enable_thinking=self.thinking,
                         tokenize=False,
+                        reasoning_effort=self.reasoning_effort
                     )
                     input_ids = self.tokenizer(
                         inputs,
@@ -870,6 +873,13 @@ if __name__ == "__main__":
         "--thinking",
         action="store_true",
         help="Enable thinking",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        type=str,
+        choices=["low", "medium", "high"],
+        default="medium",
+        help="Reasoning effort level",
     )
 
     args = parser.parse_args()

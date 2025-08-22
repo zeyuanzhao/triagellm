@@ -1,6 +1,7 @@
 corpus
 hospital
 mimic
+models
 *.csv
 *.jsonl
 
