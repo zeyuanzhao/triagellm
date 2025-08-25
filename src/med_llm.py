@@ -12,6 +12,7 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 from sentence_transformers.models import Transformer, Pooling
 import requests
 import argparse
+from peft import PeftModel
 from templates import SYSTEM_TEMPLATES
 
 
@@ -42,6 +43,7 @@ class MedLLM:
         rag_server_url: str | None = "http://127.0.0.1:8000",
         rag_remote: bool = False,
         reasoning_effort = "high",
+        peft_model = None,
     ):
         self.model_name = model_name
         self.rag = rag
@@ -60,6 +62,7 @@ class MedLLM:
         self.rag_server_url = rag_server_url
         self.rag_remote = rag_remote
         self.reasoning_effort = reasoning_effort
+        self.peft_model = peft_model
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_name,
@@ -75,6 +78,10 @@ class MedLLM:
         # self.model.forward = torch.compile(
         #     self.model.forward, mode="reduce-overhead", fullgraph=True
         # )
+        
+        if self.peft_model:
+            self.model = PeftModel.from_pretrained(self.model, self.peft_model)
+            self.model = self.model.merge_and_unload()
 
         if self.rag:
             if self.rag_remote:
@@ -880,6 +887,12 @@ if __name__ == "__main__":
         choices=["low", "medium", "high"],
         default="medium",
         help="Reasoning effort level",
+    )
+    parser.add_argument(
+        "--peft-model",
+        type=str,
+        default=None,
+        help="Path to the PEFT model",
     )
 
     args = parser.parse_args()
