@@ -80,6 +80,7 @@ class MedLLM:
         # )
         
         if self.peft_model:
+            print("Loading PEFT model:", self.peft_model)
             self.model = PeftModel.from_pretrained(self.model, self.peft_model)
             self.model = self.model.merge_and_unload()
 
@@ -894,16 +895,24 @@ if __name__ == "__main__":
         default=None,
         help="Path to the PEFT model",
     )
+    parser.add_argument(
+        "--col-suffix",
+        type=str,
+        default=None,
+        help="Column suffix to use",
+    )
 
     args = parser.parse_args()
 
     task = args.task
     num_samples = args.num_samples
+    col_suffix = args.col_suffix
     kwargs = {}
     for key, value in vars(args).items():
         if value is not None and key not in [
             "task",
             "num_samples",
+            "col_suffix",
         ]:
             kwargs[key.replace("-", "_")] = value
 
@@ -916,6 +925,8 @@ if __name__ == "__main__":
     col_base = (
         ("medrag_" if medllm.rag else "")
         + medllm.model_name.replace("-", "_").split("/")[-1].strip()
+        + ("_peft_" + medllm.peft_model.replace("-", "_").replace("/", "_").strip() if medllm.peft_model else "")
+        + ("_" + col_suffix if col_suffix else "")
         + f"_{task}"
     )
 
@@ -964,4 +975,7 @@ if __name__ == "__main__":
 
     merged_df.to_csv(data_filename, index=False)
 
+    print("Saved to: ", col_name)
+
 # diagnosis --rag --rag-remote --model-name Qwen/Qwen3-8B --device-map cuda:0 --corpus-name MedCorp -n 20 --thinking
+# CUDA_VISIBLE_DEVICES=1 nohup python src/med_llm.py triage --model-name openai/gpt-oss-20b --peft-model models/gpt_oss_20b_triage_full_2/checkpoint-417 --device-map cuda:0 --batch-size 64 -n 192 --thinking --reasoning-effort medium > logs/triage_oss_2_417.log 2>&1 &
