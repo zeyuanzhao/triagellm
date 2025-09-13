@@ -14,6 +14,7 @@ import requests
 import argparse
 from peft import PeftModel
 from templates import SYSTEM_TEMPLATES
+from filelock import Timeout, FileLock
 
 
 CORPUS_NAMES = {
@@ -972,8 +973,10 @@ if __name__ == "__main__":
     merged_df = merged_df.merge(
         pred_df, on="stay_id", how="left"
     )
-
-    merged_df.to_csv(data_filename, index=False)
+    
+    lock = FileLock(data_filename + ".lock", timeout=60)
+    with lock:
+        merged_df.to_csv(data_filename, index=False)
 
     print("Saved to: ", col_name)
 
