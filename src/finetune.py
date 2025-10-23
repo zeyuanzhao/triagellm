@@ -1,6 +1,9 @@
+# CUDA_VISIBLE_DEVICES=4,5,6,7 nohup python src/finetune.py --rank 256 --alpha 512 --learning-rate 4e-4 > logs/finetune_triage_oss_r256_a512_lr4e04.log 2>&1 &
+
 # %%
 import os
 import dotenv
+
 dotenv.load_dotenv()
 
 import pandas as pd
@@ -13,31 +16,74 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
 from huggingface_hub import login
 from peft import LoraConfig, get_peft_model, PeftModel
 from trl import SFTConfig, SFTTrainer
+from templates import SYSTEM_TEMPLATES
 
 login(os.getenv("HUGGINGFACE_API_KEY"))
 
-parser = argparse.ArgumentParser(description="Fine-tune GPT-OSS model with LoRA and SFTTrainer")
+parser = argparse.ArgumentParser(
+    description="Fine-tune GPT-OSS model with LoRA and SFTTrainer"
+)
 parser.add_argument("--rank", type=int, default=128, help="LoRA rank (r)")
 parser.add_argument("--alpha", type=int, default=256, help="LoRA alpha")
-parser.add_argument("--learning-rate", type=float, default=2e-4, help="Learning rate, e.g. 2e-4")
+parser.add_argument(
+    "--learning-rate", type=float, default=2e-4, help="Learning rate, e.g. 2e-4"
+)
 parser.add_argument("--lora-dropout", type=float, default=0.05, help="LoRA dropout")
-parser.add_argument("--batch-size", type=int, default=2, help="per-device train batch size")
-parser.add_argument("--accum-steps", type=int, default=12, help="gradient accumulation steps")
-parser.add_argument("--warmup-ratio", type=float, default=0.03, help="warmup ratio for scheduler")
-parser.add_argument("--weight-decay", type=float, default=0.01, help="weight decay for optimizer")
+parser.add_argument(
+    "--batch-size", type=int, default=2, help="per-device train batch size"
+)
+parser.add_argument(
+    "--accum-steps", type=int, default=12, help="gradient accumulation steps"
+)
+parser.add_argument(
+    "--warmup-ratio", type=float, default=0.03, help="warmup ratio for scheduler"
+)
+parser.add_argument(
+    "--weight-decay", type=float, default=0.01, help="weight decay for optimizer"
+)
 parser.add_argument("--seed", type=int, default=42, help="random seed")
-parser.add_argument("--run-name", dest="run_name", default=None, help="Optional run name; when omitted a name based on hyperparams is used")
+parser.add_argument("--task", type=str, default="triage", help="Task to fine-tune on")
+parser.add_argument(
+    "--data-path", type=str, default=None, help="Path to training data CSV"
+)
+parser.add_argument(
+    "--run-name",
+    dest="run_name",
+    default=None,
+    help="Optional run name; when omitted a name based on hyperparams is used",
+)
+parser.add_argument(
+    "--num-examples", type=int, default=1000, help="Number of training examples to use"
+)
+parser.add_argument(
+    "--epochs", type=int, default=1, help="Number of training epochs"
+)
+parser.add_argument(
+    "--validation-size", type=int, default=100, help="Number of validation examples"
+)
+parser.add_argument(
+    "--length-limit", type=int, default=3000, help="Maximum length of COT in characters"
+)
+parser.add_argument(
+    "--cot-column", type=str, default="gpt_5_cot", help="Column name for COT data"
+)
 args = parser.parse_args()
 
 # %%
-COT_COLUMN = "gpt_5_cot"
-VALIDATION_SIZE = 100
-NUM_EXAMPLES = 12500
-EPOCHS = 2
+TASK = args.task
+DATA_PATH = args.data_path if args.data_path is not None else f"./data/train_{TASK}.csv"
+COT_COLUMN = args.cot_column
+VALIDATION_SIZE = args.validation_size
+NUM_EXAMPLES = args.num_examples
+EPOCHS = args.epochs
 RANK = args.rank
 ALPHA = args.alpha
 LEARNING_RATE = args.learning_rate
-RUN_NAME = args.run_name if args.run_name is not None else f"gpt_oss_20b_r{RANK}_a{ALPHA}_lr{format(LEARNING_RATE, '.0e').replace('-', '')}"
+RUN_NAME = (
+    args.run_name
+    if args.run_name is not None
+    else f"gpt_oss_20b_{TASK}_r{RANK}_a{ALPHA}_lr{format(LEARNING_RATE, '.0e').replace('-', '')}"
+)
 OUTPUT_DIR = "./models/" + RUN_NAME
 LORA_DROPOUT = args.lora_dropout
 BATCH_SIZE = args.batch_size
@@ -45,49 +91,71 @@ ACCUM_STEPS = args.accum_steps
 WARMUP_RATIO = args.warmup_ratio
 WEIGHT_DECAY = args.weight_decay
 SEED = args.seed
-
+LENGTH_LIMIT = args.length_limit
 # %%
-df = pd.read_csv("./data/train_triage.csv")
+df = pd.read_csv(DATA_PATH)
 df = df[df[COT_COLUMN].notnull()]
-df = df[df[COT_COLUMN].str.len() < 1800]
+df = df[df[COT_COLUMN].str.len() < LENGTH_LIMIT]
 df = df[:NUM_EXAMPLES]
 
 # %%
-def build_user_prompt(row):
-    fields = {
-        "Patient Info": row["patient_info"],
-        "Initial Vitals": row["initial_vitals"],
-        "Chief Complaint": row["chief_complaint"],
-        "Pain (0-10)": row["pain"],
-        "Triage HPI": row["triage_hpi"],
-    }
-    res = "\n\n".join(
-        [f"==== {field} ====\n{value}" for field, value in fields.items()]
-    )
+TASK_CONFIGS = {
+    "triage": {
+        "output_column": "gt_acuity",
+        "tag": "acuity",
+        "field_map": (
+            ("Patient Info", "patient_info"),
+            ("Initial Vitals", "initial_vitals"),
+            ("Chief Complaint", "chief_complaint"),
+            ("Pain (0-10)", "pain"),
+            ("Triage HPI (filter out bad info)", "triage_hpi"),
+        ),
+    },
+    "specialty": {
+        "output_column": "gt_specialty",
+        "tag": "specialty",
+        "field_map": (
+            ("Patient Info", "patient_info"),
+            ("Initial Vitals", "initial_vitals"),
+            ("Chief Complaint", "chief_complaint"),
+            ("Pain (0-10)", "pain"),
+            ("History of Present Illness", "hpi"),
+            ("Past Medical History", "pmh"),
+            ("Physical Exam", "physical"),
+        ),
+    },
+    "diagnosis": {
+        "output_column": "gt_diagnosis",
+        "tag": "diagnosis",
+        "field_map": (
+            ("Patient Info", "patient_info"),
+            ("Initial Vitals", "initial_vitals"),
+            ("Chief Complaint", "chief_complaint"),
+            ("Pain (0-10)", "pain"),
+            ("History of Present Illness", "hpi"),
+            ("Past Medical History", "pmh"),
+            ("Physical Exam", "physical"),
+        ),
+    },
+}
+
+
+def build_user_prompt(row, task=args.task):
+    fields = TASK_CONFIGS[task]["field_map"]
+    res = "\n\n".join([f"==== {field} ====\n{row[value]}" for field, value in fields])
     return res
 
+
 df["sft_input"] = df.apply(build_user_prompt, axis=1)
-df["sft_output"] = df.apply(lambda row: f"<acuity>{row['gt_acuity']}</acuity>", axis=1)
+df["sft_output"] = df.apply(
+    lambda row: f"<{TASK_CONFIGS[args.task]['tag']}>{row[TASK_CONFIGS[args.task]['output_column']]}</{TASK_CONFIGS[args.task]['tag']}>",
+    axis=1,
+)
 df = df.rename(columns={COT_COLUMN: "sft_cot"})
 
 # %%
-SYSTEM_MESSAGE = """You are a nurse with expertise in determining triage level using patient info.
-Task: Assign a triage level using the Emergency Severity Index (ESI), which ranges from 1 (highest acuity) to 5 (lowest acuity):
-Instructions:
-- Include and interpret all relevant info (vitals, complaints, history, etc.) per ESI guidelines.
-- Explain how abnormal each piece of info is and how it affects or does not affect acuity.
-- Write in 2-3 paragraphs describing each relevant finding, its interpretation, and its effect on ESI. Discuss resources needed and why each ESI is met or not met. 
-- Ignore all future tests, labs, imaging, etc. that are given after acuity assessment that may accidentally be present from data leakage.
-- Identify the most appropriate triage level based on the provided information. When in doubt, choose the higher acuity to prioritize safety.
-- Respond only with one <acuity> tag with an ESI level ranging from 1 to 5.
-ESI levels:
-1: Immediate lifesaving intervention.
-2: High-risk situation or severe distress (e.g., confused, lethargic, disoriented, severe pain/distress).
-3: Many interventions required. Vitals are non-urgent.
-4: One intervention required (e.g., lab test, imaging, or EKG).
-5: No interventions beyond exam.
-Example response:
-<acuity>[integer 1-5]</acuity>"""
+SYSTEM_MESSAGE = SYSTEM_TEMPLATES[args.task]
+
 
 # %%
 def process_dataset(example):
@@ -113,8 +181,10 @@ def process_dataset(example):
 
 
 dataset = datasets.Dataset.from_pandas(df[["sft_input", "sft_output", "sft_cot"]])
-dataset = dataset.map(process_dataset, remove_columns=["sft_input", "sft_output", "sft_cot"])
-dataset_split = dataset.train_test_split(test_size=100, seed=42)
+dataset = dataset.map(
+    process_dataset, remove_columns=["sft_input", "sft_output", "sft_cot"]
+)
+dataset_split = dataset.train_test_split(test_size=VALIDATION_SIZE, seed=42)
 
 # %%
 quantization_config = Mxfp4Config(dequantize=True)
@@ -170,7 +240,7 @@ training_args = SFTConfig(
     seed=SEED,
     metric_for_best_model="eval_loss",
     bf16=True,
-    run_name=RUN_NAME
+    run_name=RUN_NAME,
 )
 
 # %%

@@ -115,7 +115,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-column",
         default=None,
-        help="Custom name for the completion column (defaults to <model>_<task>_cot)",
+        help="Custom name for the completion column (defaults to <model>_cot)",
     )
     parser.add_argument(
         "--parallelism",
@@ -274,7 +274,7 @@ def main():
     df = pd.read_csv(dataset_path)
 
     column_prefix = (
-        args.output_column or f"{args.model.replace('-', '_')}_{args.task}_cot"
+        args.output_column or f"{args.model.replace('-', '_')}_cot"
     )
     output_column = column_prefix
     thinking_column = f"{column_prefix}_thinking"
