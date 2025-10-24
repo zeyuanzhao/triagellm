@@ -1,6 +1,5 @@
-# CUDA_VISIBLE_DEVICES=4,5,6,7 nohup python src/finetune.py --rank 256 --alpha 512 --learning-rate 4e-4 > logs/finetune_triage_oss_r256_a512_lr4e04.log 2>&1 &
+# TRACKIO_PROJECT_NAME="specialty" CUDA_VISIBLE_DEVICES=4,5,6,7 nohup python src/finetune.py --batch-size 1  --task specialty --rank 128 --alpha 256 --learning-rate 2e-4 --num-examples 12500 --epochs 2 > logs/finetune_specialty_oss_r128_a256_lr2e04.log 2>&1 &
 
-# %%
 import os
 import dotenv
 
@@ -10,6 +9,7 @@ import pandas as pd
 import re
 import torch
 import datasets
+import ast
 import numpy as np
 import argparse
 from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
@@ -42,7 +42,7 @@ parser.add_argument(
     "--weight-decay", type=float, default=0.01, help="weight decay for optimizer"
 )
 parser.add_argument("--seed", type=int, default=42, help="random seed")
-parser.add_argument("--task", type=str, default="triage", help="Task to fine-tune on")
+parser.add_argument("--task", type=str, required=True, help="Task to fine-tune on")
 parser.add_argument(
     "--data-path", type=str, default=None, help="Path to training data CSV"
 )
@@ -55,9 +55,7 @@ parser.add_argument(
 parser.add_argument(
     "--num-examples", type=int, default=1000, help="Number of training examples to use"
 )
-parser.add_argument(
-    "--epochs", type=int, default=1, help="Number of training epochs"
-)
+parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs")
 parser.add_argument(
     "--validation-size", type=int, default=100, help="Number of validation examples"
 )
@@ -69,7 +67,7 @@ parser.add_argument(
 )
 args = parser.parse_args()
 
-# %%
+
 TASK = args.task
 DATA_PATH = args.data_path if args.data_path is not None else f"./data/train_{TASK}.csv"
 COT_COLUMN = args.cot_column
@@ -92,72 +90,70 @@ WARMUP_RATIO = args.warmup_ratio
 WEIGHT_DECAY = args.weight_decay
 SEED = args.seed
 LENGTH_LIMIT = args.length_limit
-# %%
+
 df = pd.read_csv(DATA_PATH)
 df = df[df[COT_COLUMN].notnull()]
 df = df[df[COT_COLUMN].str.len() < LENGTH_LIMIT]
 df = df[:NUM_EXAMPLES]
 
-# %%
+
 TASK_CONFIGS = {
-    "triage": {
-        "output_column": "gt_acuity",
-        "tag": "acuity",
-        "field_map": (
-            ("Patient Info", "patient_info"),
-            ("Initial Vitals", "initial_vitals"),
-            ("Chief Complaint", "chief_complaint"),
-            ("Pain (0-10)", "pain"),
-            ("Triage HPI (filter out bad info)", "triage_hpi"),
-        ),
-    },
-    "specialty": {
-        "output_column": "gt_specialty",
-        "tag": "specialty",
-        "field_map": (
-            ("Patient Info", "patient_info"),
-            ("Initial Vitals", "initial_vitals"),
-            ("Chief Complaint", "chief_complaint"),
-            ("Pain (0-10)", "pain"),
-            ("History of Present Illness", "hpi"),
-            ("Past Medical History", "pmh"),
-            ("Physical Exam", "physical"),
-        ),
-    },
-    "diagnosis": {
-        "output_column": "gt_diagnosis",
-        "tag": "diagnosis",
-        "field_map": (
-            ("Patient Info", "patient_info"),
-            ("Initial Vitals", "initial_vitals"),
-            ("Chief Complaint", "chief_complaint"),
-            ("Pain (0-10)", "pain"),
-            ("History of Present Illness", "hpi"),
-            ("Past Medical History", "pmh"),
-            ("Physical Exam", "physical"),
-        ),
-    },
+    "triage": (
+        ("Patient Info", "patient_info"),
+        ("Initial Vitals", "initial_vitals"),
+        ("Chief Complaint", "chief_complaint"),
+        ("Pain (0-10)", "pain"),
+        ("Triage HPI (filter out bad info)", "triage_hpi"),
+    ),
+    "specialty": (
+        ("Patient Info", "patient_info"),
+        ("Initial Vitals", "initial_vitals"),
+        ("Chief Complaint", "chief_complaint"),
+        ("Pain (0-10)", "pain"),
+        ("History of Present Illness", "hpi"),
+        ("Past Medical History", "pmh"),
+        ("Physical Exam", "physical"),
+    ),
+    "diagnosis": (
+        ("Patient Info", "patient_info"),
+        ("Initial Vitals", "initial_vitals"),
+        ("Chief Complaint", "chief_complaint"),
+        ("Pain (0-10)", "pain"),
+        ("History of Present Illness", "hpi"),
+        ("Past Medical History", "pmh"),
+        ("Physical Exam", "physical"),
+    ),
 }
 
 
 def build_user_prompt(row, task=args.task):
-    fields = TASK_CONFIGS[task]["field_map"]
+    fields = TASK_CONFIGS[task]
     res = "\n\n".join([f"==== {field} ====\n{row[value]}" for field, value in fields])
     return res
 
 
 df["sft_input"] = df.apply(build_user_prompt, axis=1)
-df["sft_output"] = df.apply(
-    lambda row: f"<{TASK_CONFIGS[args.task]['tag']}>{row[TASK_CONFIGS[args.task]['output_column']]}</{TASK_CONFIGS[args.task]['tag']}>",
-    axis=1,
-)
+if args.task == "triage":
+    df["sft_output"] = df.apply(
+        lambda row: f"<acuity>{row['gt_acuity']}</acuity>",
+        axis=1,
+    )
+elif args.task == "specialty":
+    df["sft_output"] = df.apply(
+        lambda row: f"<specialty>{ast.literal_eval(row['gt_specialty'])[0]}</specialty>",
+        axis=1,
+    )
+elif args.task == "diagnosis":
+    df["sft_output"] = df.apply(
+        lambda row: f"<diagnosis>{row['gt_diagnosis']}</diagnosis>",
+        axis=1,
+    )
 df = df.rename(columns={COT_COLUMN: "sft_cot"})
 
-# %%
+
 SYSTEM_MESSAGE = SYSTEM_TEMPLATES[args.task]
 
 
-# %%
 def process_dataset(example):
     return {
         "messages": [
@@ -186,7 +182,7 @@ dataset = dataset.map(
 )
 dataset_split = dataset.train_test_split(test_size=VALIDATION_SIZE, seed=42)
 
-# %%
+
 quantization_config = Mxfp4Config(dequantize=True)
 model_kwargs = dict(
     attn_implementation="sdpa",
@@ -199,7 +195,7 @@ model_kwargs = dict(
 tokenizer = AutoTokenizer.from_pretrained("openai/gpt-oss-20b")
 model = AutoModelForCausalLM.from_pretrained("openai/gpt-oss-20b", **model_kwargs)
 
-# %%
+
 peft_config = LoraConfig(
     r=RANK,
     lora_alpha=ALPHA,
@@ -215,14 +211,14 @@ peft_config = LoraConfig(
     lora_dropout=LORA_DROPOUT,
 )
 
-# %%
+
 training_args = SFTConfig(
     learning_rate=LEARNING_RATE,
     gradient_checkpointing=True,
     num_train_epochs=EPOCHS,
     logging_steps=1,
     per_device_train_batch_size=BATCH_SIZE,
-    per_device_eval_batch_size=8,
+    per_device_eval_batch_size=4,
     gradient_accumulation_steps=ACCUM_STEPS,
     max_length=32768,
     warmup_ratio=WARMUP_RATIO,
@@ -243,7 +239,7 @@ training_args = SFTConfig(
     run_name=RUN_NAME,
 )
 
-# %%
+
 train_dataset = dataset_split["train"]
 eval_dataset = dataset_split["test"]
 
@@ -257,5 +253,5 @@ trainer = SFTTrainer(
 )
 trainer.train()
 
-# %%
+
 trainer.save_model(training_args.output_dir)
