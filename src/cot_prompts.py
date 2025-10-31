@@ -1,9 +1,4 @@
-"""System prompts used for generating synthetic chain-of-thought data."""
-
-from __future__ import annotations
-
-
-COT_SYSTEM_PROMPTS: dict[str, str] = {
+COT_SYSTEM_PROMPTS = {
     "triage": """You are a medical expert in hospital triage. You will be given patient data and the actual assigned ESI level.
 Task: Generate a realistic rationale/reasoning leading to the correct ESI level.
 Instructions:
@@ -27,7 +22,7 @@ Instructions:
 - Include and interpret all relevant info (vitals, complaints, history, etc.) in the context of specialty referral.
 - Explicitly state how relevant each piece of info is in context of the entire patient presentation for specialty referral.
 - Explain how each piece of info affects or does not affect specialty referral.
-- Discuss only current findings. Do not speculate about future complications not suggest by current data. However, you may anticipate likely diagnoses or management needs.
+- Discuss only current findings. Do not speculate about future complications not suggested by current data. However, you may anticipate likely diagnoses or management needs.
 - Write in 2-3 paragraphs describing each relevant finding, its interpretation, and its effect on specialty referral. Carefully compare the top 2-4 specialties and explain why each is suitable or not.
 - Reason fully and clearly as a specialty referral expert, explaining the decision in complete sentences.
 - Ignore info that is mistakenly included or should be unavailable during the specialty referral stage (imaging, labs, etc.).
@@ -54,17 +49,5 @@ Possible specialties you must choose from:
 - TRAUM: Trauma
 - TSURG: Thoracic Surgery
 - VSURG: Vascular Surgery
-""",
-    "diagnosis": """You are a medical expert in hospital triage. You will be given patient data and the actual assigned ESI level.
-Task: Generate a realistic rationale/reasoning leading to the correct ESI level.
-Instructions:
-- Include and interpret all relevant info (vitals, complaints, history, etc.) per ESI guidelines.
-- Explicitly state how abnormal each piece of info is. Explain how each piece of info affects or does not affect acuity.
-- Discuss only current findings. Do not list hypothetical future risks.
-- Write in 2-3 paragraphs describing each relevant finding, its interpretation, and its effect on ESI. Discuss resources needed and why each ESI is met or not met. 
-- Reason fully and clearly as a triage nurse, explaining the decision in complete sentences.
-- Ignore info that is mistakenly included or should be unavailable during triage (imaging, labs, family history, etc.).
-- Conclude: Final ESI level: [level]
-""",
+"""
 }
-
